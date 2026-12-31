@@ -213,3 +213,11 @@ export function journeySchema(config: AdaptationConfig): {
   required: ["steps"];
   properties: { steps: { type: "array"; minItems: 1; maxItems: 5; items: { type: "string"; enum: string[] } } };
 };
+
+export function createAssistantCatalog(plans: SubjectivePlan[], views: AdaptationIntent[], actions: AdaptationIntent[]): Readonly<AdaptationConfig>;
+export function createViewMemory(storage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }, key: string, ids: string[]): {
+  enable(): void;
+  forget(): void;
+  choose(id: string): void;
+  snapshot(): { enabled: boolean; preferred: string | null; counts: Record<string, number> };
+};

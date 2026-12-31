@@ -43,3 +43,4 @@ export { createDefaultComponentRegistry, createSubjectivePlan, validatePlan } fr
 export { diagnoseSubjective, formatDiagnostics } from "./diagnostics.js";
 export { createVisitorModel, normalizeAdaptationConfig, observeVisitorSignal, resolveAdaptiveData } from "./adaptation.js";
 export { journeySchema, planJourney, validateJourney } from "./journey.js";
+export { createAssistantCatalog, createViewMemory } from "./assistant.js";
