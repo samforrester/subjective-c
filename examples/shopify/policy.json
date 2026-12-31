@@ -1,0 +1,12 @@
+{
+  "shop": "your-store.myshopify.com",
+  "pricing": false,
+  "discount": 10,
+  "margin": 35,
+  "target": 12,
+  "budgetCents": 50000,
+  "orders": false,
+  "fulfillment": false,
+  "receiving": false,
+  "maxWrites": 10
+}
