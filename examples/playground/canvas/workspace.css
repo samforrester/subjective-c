@@ -732,3 +732,19 @@ main .sr-only {
     padding: 0 4px;
   }
 }
+#preview:has(select) {
+  display: grid;
+  gap: 10px;
+}
+#preview label {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  text-transform: capitalize;
+}
+#preview select {
+  min-width: 0;
+}
+#sample {
+  overflow-wrap: anywhere;
+}

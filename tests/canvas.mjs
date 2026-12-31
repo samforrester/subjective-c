@@ -122,6 +122,20 @@ try {
   await editor.waitForSelector(".present table");
   await editor.locator(".expert").getByText("Draft across resize").waitFor();
   await press("exit");
+  await press("files");
+  await editor.setInputFiles("#open", {
+    name: "Equipment.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from('Label,Description,Total\nCamera,Photo,"$1,090.50"\nWatch,Accessories,200'),
+  });
+  await editor.selectOption('[data-field="amount"]', "2");
+  await editor.click("#read-sheet");
+  assert.equal(await editor.locator(".expert tbody tr").count(), 2);
+  assert.ok((await editor.locator(".expert tbody").textContent()).includes("$1,090.5"));
+  await press("files");
+  const csv = editor.waitForEvent("download");
+  await press("csv");
+  assert.equal((await csv).suggestedFilename(), "equipment.csv");
   await editor.close();
   await context.setOffline(true);
   await page.goto(pathToFileURL(file).href);

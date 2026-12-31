@@ -20,6 +20,7 @@ export async function canvasHTML() {
     [
       "../../../LICENSE",
       "./photos/README.md",
+      "../../../node_modules/papaparse/LICENSE",
       "../../../packages/runtime/src/systems/vendor/vercel/LICENSE",
       "../../../packages/runtime/src/systems/vendor/sds/LICENSE",
       "../../../node_modules/geist/LICENSE.txt",

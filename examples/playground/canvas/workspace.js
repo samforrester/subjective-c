@@ -1,3 +1,4 @@
+import { fields, parseSheet, sheetDocument, exportSheet } from "./csv.js";
 import "@subjective-c/runtime/systems.css";
 import { recommendCollection } from "@subjective-c/core";
 import { decodeWorkspace, encodeWorkspace, localWorkspace, maxBytes, maxPages } from "./project.js";
@@ -309,6 +310,49 @@ function saveFile(file, suffix, type) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
+function mapSheet(sheet, title, preview) {
+  const { headers, mapping } = sheet;
+  preview.innerHTML = `<strong>Map ${sheet.records.length} records</strong>
+ <p>Only mapped fields will be imported.</p>
+ ${Object.keys(fields)
+   .map(
+     (key) => `<label>${key}<select data-field="${key}">
+ ${key === "name" ? "" : '<option value="-1">Skip</option>'}
+ ${headers.map((h, i) => `<option value="${i}" ${mapping[key] === i ? "selected" : ""}>${i + 1}. ${esc(h)}</option>`).join("")}
+ </select></label>`,
+   )
+   .join("")}
+ <p id="sample" role="status"></p><button id="read-sheet" class="share">Add as new page</button>`;
+  const add = $("#read-sheet");
+  function check() {
+    const sample = $("#sample");
+    try {
+      const doc = sheetDocument(sheet, mapping, title);
+      documentFor(doc.source);
+      sample.textContent =
+        "First record · " +
+        [doc.rows[0].name, doc.rows[0].detail, doc.rows[0].amount].filter(Boolean).join(" · ");
+      add.disabled = false;
+      add.onclick = () => {
+        history = historyFor(doc);
+        pages.push(history);
+        Object.assign(view, { mode: "all", order: "original", query: "" });
+        choose(selected);
+      };
+    } catch (error) {
+      sample.textContent = error.message;
+      add.disabled = true;
+    }
+  }
+  preview.querySelectorAll("select").forEach(
+    (select) =>
+      (select.onchange = () => {
+        mapping[select.dataset.field] = Number(select.value);
+        check();
+      }),
+  );
+  check();
+}
 function files() {
   pop(
     "Workspace files",
@@ -316,7 +360,8 @@ function files() {
  <p>${pages.length} pages · ${pages.reduce((n, p) => n + p.doc.rows.length, 0)} records</p>
  <button class="share" data-do="backup">Download workspace</button>
  <p>Includes all briefs and records. Search text and undo history stay in this session.</p>
- <label>Open a workspace or exported app<input id="open" type="file" accept=".json,.html"></label>
+ <button class="wide" data-do="csv">Download page as CSV</button>
+ <label>Open workspace, exported app or CSV<input id="open" type="file" accept=".json,.html,.csv"></label>
  <div id="preview"></div>
  <hr>
  ${
@@ -337,8 +382,13 @@ function files() {
     if (!file) return;
     try {
       if (file.size > maxBytes) throw new Error("File exceeds 4 MB.");
-      const data = decodeWorkspace(await file.text());
+      const text = await file.text();
       if (!input.isConnected || file !== input.files[0]) return;
+      if (/\.csv$/i.test(file.name)) {
+        if (pages.length >= maxPages) throw new Error("Workspace is full.");
+        return mapSheet(parseSheet(text), file.name.slice(0, -4), preview);
+      }
+      const data = decodeWorkspace(text);
       if (pages.length + data.pages.length > maxPages) throw new Error("Import would exceed 40 pages.");
       preview.innerHTML = `<p>${data.pages.map((p) => esc(buildProduct(p.source).manifest.name)).join(", ")}</p><button class="wide" id="import">Add ${data.pages.length} page(s)</button>`;
       $("#import").onclick = () => {
@@ -358,6 +408,8 @@ function command(action) {
   switch (key) {
     case "files":
       return files();
+    case "csv":
+      return saveFile(exportSheet(history.doc.rows), ".csv", "text/csv;charset=utf-8");
     case "backup":
       return saveFile(snapshot(), ".subjective.json", "application/json");
     case "consent":
