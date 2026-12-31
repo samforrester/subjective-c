@@ -25,7 +25,8 @@
     "verify:install": "node scripts/test-packed-install.mjs",
     "verify:contracts": "node scripts/verify-contracts.mjs",
     "check": "npm test && npm run typecheck && npm run verify:contracts && npm run test:semantics && npm run build:example && npm run doctor",
-    "release:check": "npm run check && npm run test:browser && npm run benchmark && npm run verify:release && npm run verify:install"
+    "release:check": "npm run check && npm run test:browser && npm run benchmark && npm run verify:release && npm run verify:install",
+    "playground": "node examples/playground/server.js"
   },
   "engines": {
     "node": ">=20.11"
