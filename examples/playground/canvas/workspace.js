@@ -41,6 +41,7 @@ const pages = templates.map((source) =>
   source === history.doc.source ? history : historyFor(documentFor(source)),
 );
 if (!pages.includes(history)) pages.push(history);
+const starters = initial ? [] : pages.slice();
 let store,
   problem = "",
   restored;
@@ -52,7 +53,10 @@ if (!standalone && location.protocol !== "file:") {
       pages.splice(0, pages.length, ...restored.pages.map(historyFor));
       if (initial) {
         if (pages.length < maxPages) pages.push(history);
-        else problem = "Workspace full. Download your working copy before reloading.";
+        else {
+          pages.splice(0, pages.length, history);
+          problem = "Saved workspace full. Download this working copy separately. Reload to reopen saved pages.";
+        }
       } else history = pages[restored.active];
     }
   } catch {
@@ -389,15 +393,24 @@ function files() {
         return mapSheet(parseSheet(text), file.name.slice(0, -4), preview);
       }
       const data = decodeWorkspace(text);
-      if (pages.length + data.pages.length > maxPages) throw new Error("Import would exceed 40 pages.");
-      preview.innerHTML = `<p>${data.pages.map((p) => esc(buildProduct(p.source).manifest.name)).join(", ")}</p><button class="wide" id="import">Add ${data.pages.length} page(s)</button>`;
-      $("#import").onclick = () => {
+      const fits = pages.length + data.pages.length <= maxPages;
+      const pristine = pages.length === starters.length &&
+        pages.every((page, i) => page === starters[i] && !page.canUndo && !page.canRedo);
+      if (!fits && !pristine) throw new Error("Import would exceed 40 pages. Open in a fresh offline editor.");
+      const names = data.pages.map((p) => esc(buildProduct(p.source).manifest.name)).join(", ");
+      preview.innerHTML = `<p>${names}</p>
+        ${fits ? `<button class="wide" id="import">Add ${data.pages.length} page(s)</button>` : ""}
+        ${pristine ? '<button class="wide" id="restore">Replace starter pages</button>' : ""}`;
+      function loadPages(replace) {
         const added = data.pages.map(historyFor);
+        if (replace) pages.length = 0;
         pages.push(...added);
         history = added[data.active];
         Object.assign(view, { mode: "all", query: "", order: "original" });
         choose(data.selected);
-      };
+      }
+      if (fits) $("#import").onclick = () => loadPages(false);
+      if (pristine) $("#restore").onclick = () => loadPages(true);
     } catch (error) {
       preview.textContent = "Cannot open file. " + error.message;
     }

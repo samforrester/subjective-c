@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -136,6 +136,22 @@ try {
   const csv = editor.waitForEvent("download");
   await press("csv");
   assert.equal((await csv).suggestedFilename(), "equipment.csv");
+  await editor.reload();
+  await press("files");
+  const full = JSON.parse(await readFile(archive, "utf8"));
+  full.pages = Array(40).fill(full.pages[full.active]);
+  await editor.setInputFiles("#open", {
+    name: "full.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(full)),
+  });
+  await editor.click("#restore");
+  assert.equal(await editor.locator(".page").count(), 40);
+  await editor.locator(".expert").getByText("Saved locally").waitFor();
+  await press("files");
+  await editor.setInputFiles("#open", archive);
+  await editor.getByText(/Import would exceed/).waitFor();
+  assert.equal(await editor.locator("#restore").count(), 0);
   await editor.close();
   await context.setOffline(true);
   await page.goto(pathToFileURL(file).href);
