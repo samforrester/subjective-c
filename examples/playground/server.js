@@ -21,7 +21,7 @@ export function playground({ propose, shopify } = {}) {
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     const path = request.url.split("?")[0].slice(1) || "index.html";
-    if (shopify && path === "api/shopify/snapshot") {
+    if (shopify && ["api/shopify/snapshot", "api/shopify/forecast"].includes(path)) {
       const host = "127.0.0.1:" + request.socket.localPort;
       if (
         request.method !== "POST" ||
@@ -32,6 +32,10 @@ export function playground({ propose, shopify } = {}) {
         return send(403, null);
       try {
         const data = await snapshot(shopify);
+        if (path === "api/shopify/forecast") {
+          const series = await shopify.sales(Date.now());
+          data.series = data.rows.map((r) => [r.id, series.get(r.id) ?? Array(56).fill(0)]);
+        }
         try {
           const last = JSON.parse(
             await readFile(".shopify-state/" + shopify.domain + "/report.json", "utf8"),

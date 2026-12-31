@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { settings, direct, merchandising } from "./director.js";
+import { confirmation, pipeline } from "./supplier.js";
 import { isDeepStrictEqual as same } from "node:util";
 import { record } from "./admin.js";
 import { plan, allocate } from "../playground/store/catalog.js";
@@ -18,6 +21,17 @@ export function policy(input, domain) {
     if (typeof input[key] !== "boolean") throw Error("Specify " + key + " as a boolean.");
   if (typeof input.receiving !== "boolean") throw Error("Specify receiving as a boolean.");
   if (input.fulfillment && !input.orders) throw Error("Fulfillment requires order monitoring.");
+  if (input.forecast) settings(input.forecast);
+  if (input.collection && (!input.forecast || !/^gid:\/\/shopify\/Collection\/\d+$/.test(input.collection)))
+    throw Error("Use a Shopify collection GID with forecasting.");
+  if (
+    input.purchasing &&
+    (!input.forecast ||
+      !Number.isInteger(input.purchasing.monthlyCents) ||
+      input.purchasing.monthlyCents < 1 ||
+      input.purchasing.monthlyCents > 1000000000)
+  )
+    throw Error("Set a monthly purchasing limit with forecasting.");
   return input;
 }
 
@@ -54,7 +68,18 @@ export function dispatch(order, job) {
   return job;
 }
 
-export async function run({ api, config, state, save, apply = false, jobs = [], receipts = [] }) {
+export async function run({
+  api,
+  config,
+  state,
+  save,
+  apply = false,
+  jobs = [],
+  receipts = [],
+  supplier,
+  purchase = false,
+  now = Date.now(),
+}) {
   const rules = policy(config, api.domain);
   const shop = await api.shop();
   if (state.shopId && state.shopId !== shop.id) throw Error("State belongs to another shop.");
@@ -64,12 +89,29 @@ export async function run({ api, config, state, save, apply = false, jobs = [], 
   state.prices ??= {};
   state.shipped ??= {};
   state.received ??= {};
+  state.purchases ??= {};
+  if (purchase && !(rules.purchasing && apply && supplier))
+    throw Error("Purchasing requires policy, supplier and apply mode.");
+  const month = new Date(now).toISOString().slice(0, 7);
+  const history = rules.forecast ? await api.sales(now) : null;
+  if (rules.forecast && !(history instanceof Map)) throw Error("Missing sales history.");
+  if (supplier) {
+    for (const po of Object.values(state.purchases)) {
+      if (["accepted", "shipped"].includes(po.status)) {
+        const updated = confirmation(po, await supplier.track(po.id));
+        if (apply) {
+          state.purchases[po.id] = updated;
+          await save(state);
+        }
+      }
+    }
+  }
   let variants = (await api.catalog()).filter((v) => v.product.status === "ACTIVE");
   variants.forEach(record);
   const queue = rules.orders ? await api.orders() : [];
   const report = {
     shop: api.domain,
-    at: new Date().toISOString(),
+    at: new Date(now).toISOString(),
     apply,
     variants: variants.length,
     actions: [],
@@ -132,6 +174,13 @@ export async function run({ api, config, state, save, apply = false, jobs = [], 
         report.exceptions.push({ id, reason: "Invalid, duplicate or unconfirmed receipt" });
         continue;
       }
+      const ordered = Object.values(state.purchases)
+        .flatMap((po) => po.lines)
+        .find((line) => line.receiptId === id);
+      if (ordered && (ordered.inventoryItemId !== inventoryItemId || ordered.units !== units)) {
+        report.exceptions.push({ id, reason: "Receipt differs from supplier line" });
+        continue;
+      }
       seen.add(id);
       const action = { type: "receive", id, inventoryItemId, locationId, units };
       if (state.received[id]) {
@@ -153,7 +202,37 @@ export async function run({ api, config, state, save, apply = false, jobs = [], 
     }
   }
   const rows = variants.map(record);
-  const restock = allocate(plan(rows, rules), rules.budgetCents);
+  const { spent, inbound } = pipeline(state.purchases, state.received, month);
+  const available = rules.purchasing
+    ? Math.min(rules.budgetCents, Math.max(0, rules.purchasing.monthlyCents - spent))
+    : rules.budgetCents;
+  if (rules.purchasing) {
+    const counts = new Map();
+    for (const r of rows) counts.set(r.sku, 1 + (counts.get(r.sku) || 0));
+    for (const r of rows) {
+      const v = variants[r.index];
+      const tagged = v.product.tags.includes("sc:buy");
+      r.buyable = tagged && Boolean(r.sku.trim() && counts.get(r.sku) === 1 && r.cost && v.inventoryItem.id);
+      if (tagged && !r.buyable)
+        report.exceptions.push({
+          id: r.id,
+          reason: "Purchasing requires a unique SKU, inventory ID and positive cost",
+        });
+    }
+  }
+  const forecast = history
+    ? direct(rows, history, { ...rules.forecast, target: rules.target }, available, inbound)
+    : null;
+  const restock =
+    forecast?.decisions ??
+    allocate(
+      plan(rows, rules).map((r) => ({
+        ...r,
+        order: r.order === null ? null : Math.max(0, r.order - (inbound.get(r.id) || 0)),
+      })),
+      available,
+    );
+  if (forecast) report.forecast = { ...forecast, goal: rules.forecast.goal };
   report.reorder = restock.filter((r) => r.order > 0);
   report.spend = report.reorder.reduce((n, r) => n + r.order * r.cost, 0);
   for (const r of rows) {
@@ -168,7 +247,10 @@ export async function run({ api, config, state, save, apply = false, jobs = [], 
     }
     const baseline = prior?.baseline ?? r.price;
     const [sale] = plan([{ ...r, price: baseline }], rules);
-    const next = r.cost !== null && r.stock !== null && r.stock > rules.target ? sale.next : baseline;
+    const next =
+      r.cost !== null && r.stock !== null && r.stock > (restock[r.index].target ?? rules.target)
+        ? sale.next
+        : baseline;
     if (next === r.price) continue;
     const action = {
       type: next === baseline ? "restore" : "price",
@@ -196,5 +278,70 @@ export async function run({ api, config, state, save, apply = false, jobs = [], 
       },
     );
   }
+  if (rules.collection) {
+    const id = rules.collection;
+    const original = await api.collection(id);
+    const { ranked, moves } = merchandising(original, restock);
+    if (moves.length)
+      await execute(
+        { type: "merchandise", id, original, ranked },
+        async () => {
+          if (!same(original, await api.collection(id))) throw Error("Collection changed during planning.");
+          await api.arrange(id, moves);
+          if (!same(ranked, await api.collection(id)))
+            throw Error("Shopify collection order differs from the plan.");
+        },
+        () => {},
+      );
+  }
+  if (rules.purchasing) {
+    const lines = [];
+    for (const r of report.reorder) {
+      const variant = variants[r.index];
+      lines.push({
+        variantId: r.id,
+        inventoryItemId: variant.inventoryItem.id,
+        sku: r.sku,
+        units: r.order,
+        unitCents: r.cost,
+        receiptId: randomUUID(),
+      });
+    }
+    if (lines.length) {
+      const po = {
+        id: randomUUID(),
+        shop: api.domain,
+        month,
+        currency: "USD",
+        lines,
+        totalCents: lines.reduce((sum, l) => sum + l.units * l.unitCents, 0),
+      };
+      const action = { type: "purchase", ...po };
+      if (!purchase) report.actions.push({ ...action, status: "proposed" });
+      else {
+        for (const line of lines) {
+          const live = await api.variant(line.variantId);
+          const planned = variants.find((v) => v.id === line.variantId);
+          if (
+            !live ||
+            live.inventoryQuantity !== planned.inventoryQuantity ||
+            live.sku !== planned.sku ||
+            !same(live.inventoryItem, planned.inventoryItem) ||
+            live.product.status !== "ACTIVE" ||
+            !live.product.tags.includes("sc:buy")
+          )
+            throw Error("Purchasing inputs changed. Refresh before ordering.");
+        }
+        await execute(
+          action,
+          async () => confirmation(po, await supplier.place(po)),
+          (confirmed) => {
+            state.purchases[po.id] = confirmed;
+          },
+        );
+      }
+    }
+  }
+  report.purchases = Object.values(state.purchases);
   return report;
 }

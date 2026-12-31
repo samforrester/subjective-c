@@ -253,3 +253,159 @@ test("Confirmed receiving uses a stable Shopify key and refreshes stock before p
   assert.equal(received, 1);
   assert.equal((await cycle({ ...options, receipts: [{ ...receipt, units: 9 }] })).exceptions.length, 1);
 });
+
+import { direct, forecast, merchandising, salesHistory } from "../examples/shopify/director.js";
+import { supplier } from "../examples/shopify/supplier.js";
+const objective = { leadDays: 7, bufferDays: 3, seasonPercent: 100, goal: "revenue", target: 0 };
+const clock = Date.parse("2026-10-01T03:00Z");
+test("Paid sales buckets exclude test, cancelled and partial days and weight recent weekdays", () => {
+  const sale = {
+    processedAt: "2026-09-30T03:00Z",
+    displayFinancialStatus: "PAID",
+    lineItems: { nodes: [{ currentQuantity: 3, variant: { id: "v" } }], pageInfo: { hasNextPage: false } },
+  };
+  const orders = [
+    sale,
+    { ...sale, test: true },
+    { ...sale, cancelledAt: "today" },
+    { ...sale, processedAt: "2026-10-01T01:00Z" },
+  ];
+  const history = salesHistory(orders, clock).get("v");
+  assert.equal(history[55], 3);
+  assert.equal(
+    history.reduce((a, b) => a + b),
+    3,
+  );
+  assert.throws(() => salesHistory([{ ...sale, lineItems: { pageInfo: { hasNextPage: true } } }], clock));
+  const sequence = [...Array(28).fill(1), ...Array(28).fill(4)];
+  assert.equal(forecast(sequence, objective).need, 30);
+  assert.equal(forecast(sequence, { ...objective, seasonPercent: 150 }).lead, 32);
+  const weekends = Array.from({ length: 56 }, (_, i) => (i % 7 === 0 ? 7 : 0));
+  assert.equal(forecast(weekends, { ...objective, leadDays: 1 }).lead, 6);
+});
+test("Changing objectives reallocates a finite budget and inbound reduces shortages", () => {
+  const rows = [
+    { id: "a", price: 500, cost: 450, stock: 2 },
+    { id: "b", price: 300, cost: 150, stock: 0 },
+  ];
+  const history = new Map(rows.map((r) => [r.id, Array(56).fill(1)]));
+  const result = (goal) => direct(rows, history, { ...objective, goal }, 450, new Map([["a", 5]]));
+  assert.equal(result("profit").decisions[1].order, 3);
+  assert.equal(result("availability").decisions[1].order, 3);
+  assert.equal(result("revenue").decisions[0].order, 1);
+  assert.equal(result("revenue").decisions[0].shortage, 3);
+  assert.equal(result("revenue").totals.grossProfit, 100);
+});
+test("Sequential Shopify moves respect stock, check identity and verify completion", async () => {
+  const { cycle, api } = fixture();
+  const ids = ["sold", "p", "other"];
+  const { ranked, moves } = merchandising(ids, [
+    { productId: "sold", stock: 0, score: 10 },
+    { productId: "p", stock: 10, score: 2 },
+  ]);
+  assert.deepEqual(ranked, ["p", "sold", "other"]);
+  assert.deepEqual(moves, [{ id: "p", newPosition: "0" }]);
+  let current = ids;
+  api.sales = async () => new Map();
+  api.collection = async () => current;
+  api.arrange = async (_, changes) => {
+    assert.deepEqual(changes, moves);
+    current = ranked;
+  };
+  const options = {
+    config: { ...config, pricing: false, forecast: objective, collection: "gid://shopify/Collection/1" },
+    apply: true,
+  };
+  assert.equal((await cycle(options)).actions[0].status, "verified");
+  assert.equal((await cycle(options)).actions.length, 0);
+});
+test("Supplier purchase is separately enabled, tracked, deduplicated, and capped across runs", async () => {
+  const { api, v, cycle, state } = fixture();
+  v.product.tags = ["sc:buy"];
+  v.inventoryItem.id = "ii";
+  v.inventoryQuantity = 0;
+  api.sales = async () => new Map([["v", Array(56).fill(1)]]);
+  let sent = 0,
+    body;
+  const placed = new Map();
+  const gateway = supplier(
+    { SUPPLIER_URL: "https://supplier.example/api", SUPPLIER_TOKEN: "demo" },
+    async (url, options) => {
+      if (options.method === "POST") {
+        body = JSON.parse(options.body);
+        assert.equal(url, "https://supplier.example/api/orders");
+        assert.equal(options.headers["Idempotency-Key"], body.id);
+        sent++;
+        placed.set(body.id, body);
+        return Response.json({ ...body, status: "accepted" });
+      }
+      const prior = placed.get(url.split("/").pop());
+      assert.ok(prior);
+      return Response.json({ ...prior, status: "shipped", tracking: "tracking-1" });
+    },
+  );
+  const options = {
+    config: { ...config, forecast: objective, purchasing: { monthlyCents: 20000 } },
+    now: clock,
+    apply: true,
+    supplier: gateway,
+  };
+  assert.equal((await cycle(options)).actions[0].status, "proposed");
+  assert.equal(sent, 0);
+  options.purchase = true;
+  await cycle(options);
+  assert.equal(body.totalCents, 15000);
+  const second = await cycle({ ...options, purchase: false });
+  assert.equal(second.forecast.decisions[0].inbound, 3);
+  assert.equal(second.reorder[0].order, 1);
+  assert.equal(second.purchases[0].tracking, "tracking-1");
+  await cycle(options);
+  assert.equal(body.totalCents, 5000);
+  assert.equal((await cycle({ ...options, purchase: false })).spend, 0);
+  assert.equal(sent, 2);
+  assert.equal(Object.keys(state.purchases).length, 2);
+});
+test("Untagged variants do not consume supplier funds and an ambiguous response pauses purchases", async () => {
+  const { api, v, cycle, state } = fixture();
+  v.product.tags = ["sc:buy"];
+  v.inventoryItem.id = "ii";
+  v.inventoryQuantity = 0;
+  api.catalog = async () => [
+    { ...item, id: "exclude", sku: "other", inventoryQuantity: 0 },
+    structuredClone(v),
+  ];
+  api.sales = async () => new Map([["exclude", Array(56).fill(15)]]);
+  const options = {
+    config: { ...config, forecast: objective, purchasing: { monthlyCents: 5000 } },
+    apply: true,
+    purchase: true,
+    supplier: { place: async (po) => ({ ...po, totalCents: 10000, status: "accepted" }) },
+  };
+  await assert.rejects(cycle(options), /acknowledgment/);
+  assert.equal(state.pending.type, "purchase");
+  assert.equal(state.pending.lines[0].variantId, "v");
+  await assert.rejects(cycle(options), /Unresolved/);
+});
+test("Admin sales, manual collection ordering and asynchronous completion use Shopify contracts", async () => {
+  const ops = [];
+  const client = admin({ SHOPIFY_SHOP: domain, SHOPIFY_ADMIN_TOKEN: "test" }, async (url, opts) => {
+    const { query, variables } = JSON.parse(opts.body);
+    const op = query.match(/(?:mutation|query)\s+(\w+)/)[1];
+    ops.push(op);
+    const connection = { nodes: [], pageInfo: { hasNextPage: false } };
+    if (op === "Sales") {
+      assert.match(variables.search, /2026-08-06T00:00:00.000Z/);
+      return Response.json({ data: { orders: connection } });
+    }
+    if (op === "Display")
+      return Response.json({ data: { collection: { sortOrder: "MANUAL", products: connection } } });
+    if (op === "Arrange")
+      return Response.json({ data: { collectionReorderProducts: { userErrors: [], job: { id: "job" } } } });
+    assert.equal(variables.id, "job");
+    return Response.json({ data: { job: { done: true } } });
+  });
+  assert.equal((await client.sales(clock)).size, 0);
+  assert.deepEqual(await client.collection("collection"), []);
+  await client.arrange("collection", [{ id: "p", newPosition: "0" }]);
+  assert.deepEqual(ops, ["Sales", "Display", "Arrange", "Progress"]);
+});
