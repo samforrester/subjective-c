@@ -1,229 +1,380 @@
 import "@subjective-c/runtime/systems.css";
 import "./workspace.css";
-import {systems,templates,historyFor,documentFor,selectRows,updateRow} from "./model.js";
-import {surface,collection,icon,tool,esc} from "./render.js";
-import {buildProduct} from "../product.js";
+import { systems, templates, historyFor, documentFor, selectRows, updateRow } from "./model.js";
+import { surface, collection, icon, tool, esc } from "./render.js";
+import { buildProduct } from "../product.js";
 
-const $=s=>document.querySelector(s);
-const standalone=!!$("#snapshot");
+const $ = (s) => document.querySelector(s);
+const standalone = !!$("#snapshot");
 function handoff() {
- if(new URLSearchParams(location.search).get("from")!=="playground")return null;
- const key="subjective-c:handoff";
- try {
-  const raw=sessionStorage.getItem(key);
-  sessionStorage.removeItem(key);
-  window.history.replaceState(null,"","/canvas");
-  if(!raw)return null;
-  const {source,active,items}=JSON.parse(raw);
-  const doc=documentFor(source);
-  if(!Array.isArray(items)||items.length>50)return null;
-  doc.rows=items.map(({name,saved},id)=>{
-   if(typeof name!=="string"||name.length>80)throw new Error("Invalid record");
-   return {id,name,saved:!!saved,photo:-1,detail:"",amount:""};
-  });
-  return {doc,selected:Math.max(0,systems.findIndex(s=>s.id===active))};
- } catch {return null}
+  if (new URLSearchParams(location.search).get("from") !== "playground") return null;
+  const key = "subjective-c:handoff";
+  try {
+    const raw = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    window.history.replaceState(null, "", "/canvas");
+    if (!raw) return null;
+    const { source, active, items } = JSON.parse(raw);
+    const doc = documentFor(source);
+    if (!Array.isArray(items) || items.length > 50) return null;
+    doc.rows = items.map(({ name, saved }, id) => {
+      if (typeof name !== "string" || name.length > 80) throw new Error("Invalid record");
+      return { id, name, saved: !!saved, photo: -1, detail: "", amount: "" };
+    });
+    return {
+      doc,
+      selected: Math.max(
+        0,
+        systems.findIndex((s) => s.id === active),
+      ),
+    };
+  } catch {
+    return null;
+  }
 }
-const initial=standalone?JSON.parse($("#snapshot").textContent):handoff();
-let history=historyFor(initial?.doc||documentFor(templates[0]));
-const pages=new Map([[history.doc.source,history]]);
-const view={mode:"all",order:"original",query:"",...initial?.view};
-const narrow=matchMedia("(max-width: 800px)");
-let selected=initial?.selected??(narrow.matches?0:1),solo=standalone||narrow.matches,present=standalone,pan=false;
-let zoom=1,offset=[0,0],product,drag;
-const rows=()=>selectRows(history.doc.rows,view);
-const root=$("#root");
-const offline=location.protocol==="file:";
-const activeSystem=()=>systems[selected];
-function frame(system,i){
- return `<section data-index="${i}" aria-label="${system.name}" style="width:${system.width}px" class="frame ${selected===i?"selected":""}">
- <button data-do="select:${i}" class="frameTitle">${icon("Frame",13)} ${system.name} / ${system.title}</button>
- ${surface(system,product,view,rows())}</section>`;
+const initial = standalone ? JSON.parse($("#snapshot").textContent) : handoff();
+let history = historyFor(initial?.doc || documentFor(templates[0]));
+const pages = new Map([[history.doc.source, history]]);
+const view = { mode: "all", order: "original", query: "", ...initial?.view };
+const narrow = matchMedia("(max-width: 800px)");
+let selected = initial?.selected ?? (narrow.matches ? 0 : 1),
+  solo = standalone || narrow.matches,
+  present = standalone,
+  pan = false;
+let zoom = 1,
+  offset = [0, 0],
+  product,
+  drag;
+const rows = () => selectRows(history.doc.rows, view);
+const root = $("#root");
+const offline = location.protocol === "file:";
+const activeSystem = () => systems[selected];
+function frame(system, i) {
+  return `<section data-index="${i}" aria-label="${system.name}" style="width:${system.width}px" class="frame ${selected === i ? "selected" : ""}">
+ <button data-do="select:${i}" class="frameTitle">${icon("Frame", 13)} ${system.name} / ${system.title}</button>
+ ${surface(system, product, view, rows())}</section>`;
 }
-function layer(system,i){
- return `<button data-do="select:${i}" aria-pressed="${selected===i}" class="layer">${icon("Frame",14)}${system.name}<span>${system.width}</span></button>${selected===i?`<div class="tree">${product.panels.find(p=>p.view.id===system.id).plan.slots.collection.componentId.replace("collection-", "Collection / ")}<div>${history.doc.rows.map(row=>`<button data-do="edit:${row.id}">${icon("Square",12)}<span>${esc(row.name)}</span></button>`).join("")}</div></div>`:""}`;
+function layer(system, i) {
+  return `<button data-do="select:${i}" aria-pressed="${selected === i}" class="layer">${icon("Frame", 14)}${system.name}<span>${system.width}</span></button>${selected === i ? `<div class="tree">${product.panels.find((p) => p.view.id === system.id).plan.slots.collection.componentId.replace("collection-", "Collection / ")}<div>${history.doc.rows.map((row) => `<button data-do="edit:${row.id}">${icon("Square", 12)}<span>${esc(row.name)}</span></button>`).join("")}</div></div>` : ""}`;
 }
-function inspector(){
- const sys=activeSystem();
- const {plan,variant}=product.panels.find(p=>p.view.id===sys.id);
- return `<div class="section"><strong>Frame</strong>
- <select aria-label="Design system" id="system">${systems.map((s,i)=>`<option value="${i}" ${i===selected?"selected":""}>${s.name} / ${s.title}</option>`).join("")}</select>
+function inspector() {
+  const sys = activeSystem();
+  const { plan, variant } = product.panels.find((p) => p.view.id === sys.id);
+  return `<div class="section"><strong>Frame</strong>
+ <select aria-label="Design system" id="system">${systems.map((s, i) => `<option value="${i}" ${i === selected ? "selected" : ""}>${s.name} / ${s.title}</option>`).join("")}</select>
  <div class="pair"><span>W　${sys.width}</span><span>H　600</span></div>
- <button data-do="solo" class="wide">${icon(solo?"LayoutGrid":"Maximize")} ${solo?"Compare all":"Focus frame"}</button></div>
+ <button data-do="solo" class="wide">${icon(solo ? "LayoutGrid" : "Maximize")} ${solo ? "Compare all" : "Focus frame"}</button></div>
  <div class="section"><strong>Content</strong>
- <label>Show<select id="mode" ${product.supported.some(c=>c.kind==="filter")?"":"disabled"}><option value="all">All records</option><option value="saved">Saved only</option></select></label>
- <label>Order<select id="order" ${product.supported.some(c=>c.kind==="sort")?"":"disabled"}><option value="original">Original</option><option value="name">Name</option><option value="price">Price</option></select></label>
+ <label>Show<select id="mode" ${product.supported.some((c) => c.kind === "filter") ? "" : "disabled"}><option value="all">All records</option><option value="saved">Saved only</option></select></label>
+ <label>Order<select id="order" ${product.supported.some((c) => c.kind === "sort") ? "" : "disabled"}><option value="original">Original</option><option value="name">Name</option><option value="price">Price</option></select></label>
  <button class="wide" data-do="brief">${icon("FileText")} Edit brief</button></div>
  <div class="section"><strong>Inspect</strong><dl><dt>System</dt><dd>${sys.name}</dd><dt>Context</dt><dd>${variant.context.experience}</dd><dt>Collection</dt><dd>${plan.slots.collection.variant}</dd><dt>Actions</dt><dd>${plan.reachableCapabilities.length}</dd></dl>
  <button class="wide" data-do="code">${icon("CodeXml")} View plan</button></div>
  <div class="section"><strong>Export</strong><button data-do="export" class="wide">${icon("Download")} Download app</button></div>`;
 }
-function render(){
- product=buildProduct(history.doc.source);
- const name=esc(product.manifest.name);
- root.className=(present?"present ":"")+(solo?"solo ":"")+(pan?"pan":"");
- root.innerHTML=`<aside class="left" aria-label="Pages and layers">
- <div class="top"><button data-do="menu" title="Main menu" aria-label="Main menu">${icon("Command",19)}${icon("ChevronDown",12)}</button>${tool("brief","Edit product brief","FileText")}</div>
- <button class="filename" data-do="brief">${name} ${icon("ChevronDown",12)}</button><div class="sub">Subjective C</div>
- <div class="tabs"><button aria-pressed="true" data-do="menu">File</button><button data-do="brief">Source</button>${tool("find","Find a record","Search")}</div>
- <div class="pages"><div class="top"><strong>Pages</strong>${tool("brief","New from brief","Plus")}</div>
- ${templates.map((s,i)=>`<button class="page" aria-pressed="${s===history.doc.source}" data-do="template:${i}">${esc(s.split("\n")[0].slice(2))}</button>`).join("")}
- ${templates.includes(history.doc.source)?"":`<button class="page" aria-pressed="true" data-do="brief">${name}</button>`}</div>
- <div class="top"><strong>Layers</strong>${tool("solo","Toggle frame isolation","Layers")}</div>
+function render() {
+  product = buildProduct(history.doc.source);
+  const name = esc(product.manifest.name);
+  root.className = (present ? "present " : "") + (solo ? "solo " : "") + (pan ? "pan" : "");
+  root.innerHTML = `<aside class="left" aria-label="Pages and layers">
+ <div class="top"><button data-do="menu" title="Main menu" aria-label="Main menu">${icon("Command", 19)}${icon("ChevronDown", 12)}</button>${tool("brief", "Edit product brief", "FileText")}</div>
+ <button class="filename" data-do="brief">${name} ${icon("ChevronDown", 12)}</button><div class="sub">Subjective C</div>
+ <div class="tabs"><button aria-pressed="true" data-do="menu">File</button><button data-do="brief">Source</button>${tool("find", "Find a record", "Search")}</div>
+ <div class="pages"><div class="top"><strong>Pages</strong>${tool("brief", "New from brief", "Plus")}</div>
+ ${templates.map((s, i) => `<button class="page" aria-pressed="${s === history.doc.source}" data-do="template:${i}">${esc(s.split("\n")[0].slice(2))}</button>`).join("")}
+ ${templates.includes(history.doc.source) ? "" : `<button class="page" aria-pressed="true" data-do="brief">${name}</button>`}</div>
+ <div class="top"><strong>Layers</strong>${tool("solo", "Toggle frame isolation", "Layers")}</div>
  ${systems.map(layer).join("")}</aside>
- <main><h1 class="sr-only">${name} · Subjective C</h1><div id="plane">${systems.map((sys,i)=>solo&&i!==selected?"":frame(sys,i)).join("")}</div>
- <div id="mobile">${tool("menu","Workspace menu","Menu")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown",12)}</button>${tool("brief","Product brief","FileText")}${tool("export","Download HTML","Download")}</div>
+ <main><h1 class="sr-only">${name} · Subjective C</h1><div id="plane">${systems.map((sys, i) => (solo && i !== selected ? "" : frame(sys, i))).join("")}</div>
+ <div id="mobile">${tool("menu", "Workspace menu", "Menu")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown", 12)}</button>${tool("brief", "Product brief", "FileText")}${tool("export", "Download HTML", "Download")}</div>
  <div class="dock" role="toolbar" aria-label="Canvas">
- ${tool("select","Select (V)","MousePointer2",`aria-pressed="${!pan}"`)}
- ${tool("hand","Pan (H)","Hand",`aria-pressed="${pan}"`)}<i></i>
- ${tool("undo","Undo","Undo2",history.canUndo?"":"disabled")}${tool("redo","Redo","Redo2",history.canRedo?"":"disabled")}<i></i>
- ${tool("out","Zoom out","Minus")}<button id="zoom" data-do="fit" title="Fit to canvas (Shift + 1)"></button>${tool("in","Zoom in","Plus")}
- <i></i>${tool("solo","Focus or compare frames","Frame")}${tool("code","Inspect plan","CodeXml")}</div></main>
- <aside class="right" aria-label="Design properties"><div class="top"><span class="avatar">SC</span>${tool("play","Present selected frame","Play")}<button class="share" data-do="export">Export</button></div>
+ ${tool("select", "Select (V)", "MousePointer2", `aria-pressed="${!pan}"`)}
+ ${tool("hand", "Pan (H)", "Hand", `aria-pressed="${pan}"`)}<i></i>
+ ${tool("undo", "Undo", "Undo2", history.canUndo ? "" : "disabled")}${tool("redo", "Redo", "Redo2", history.canRedo ? "" : "disabled")}<i></i>
+ ${tool("out", "Zoom out", "Minus")}<button id="zoom" data-do="fit" title="Fit to canvas (Shift + 1)"></button>${tool("in", "Zoom in", "Plus")}
+ <i></i>${tool("solo", "Focus or compare frames", "Frame")}${tool("code", "Inspect plan", "CodeXml")}</div></main>
+ <aside class="right" aria-label="Design properties"><div class="top"><span class="avatar">SC</span>${tool("play", "Present selected frame", "Play")}<button class="share" data-do="export">Export</button></div>
  <div class="tabs"><button aria-pressed="true" data-do="fit">Design</button><button data-do="play">Prototype</button><button data-do="fit" id="pct"></button></div>
  ${inspector()}</aside>
- <div class="pbar">${standalone?"":tool("exit","Back to canvas","PanelLeft")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown",12)}</button>
- ${tool("undo","Undo change","Undo2",history.canUndo?"":"disabled")}${tool("export","Download current app","Download")}</div>
- <dialog aria-labelledby="heading"><div class="top"><strong id="heading"></strong>${tool("close","Close","X")}</div><div id="body"></div></dialog>`;
- $("#mode").value=view.mode;$("#order").value=view.order;
- $("#system").onchange=e=>choose(+e.target.value);
- for(const id of ["mode","order"]) $("#"+id).onchange=e=>{view[id]=e.target.value;render()};
- transform();
+ <div class="pbar">${standalone ? "" : tool("exit", "Back to canvas", "PanelLeft")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown", 12)}</button>
+ ${tool("undo", "Undo change", "Undo2", history.canUndo ? "" : "disabled")}${tool("export", "Download current app", "Download")}</div>
+ <dialog aria-labelledby="heading"><div class="top"><strong id="heading"></strong>${tool("close", "Close", "X")}</div><div id="body"></div></dialog>`;
+  $("#mode").value = view.mode;
+  $("#order").value = view.order;
+  $("#system").onchange = (e) => choose(+e.target.value);
+  for (const id of ["mode", "order"])
+    $("#" + id).onchange = (e) => {
+      view[id] = e.target.value;
+      render();
+    };
+  transform();
 }
-function transform(){
- const plane=$("#plane");
- plane.style.transform=`translate(-50%,-50%) translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`;
- $("#zoom").textContent=$("#pct").textContent=Math.round(zoom*100)+"%";
+function transform() {
+  const plane = $("#plane");
+  plane.style.transform = `translate(-50%,-50%) translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`;
+  $("#zoom").textContent = $("#pct").textContent = Math.round(zoom * 100) + "%";
 }
-function fit(){
- const main=$("main"),plane=$("#plane");
- zoom=Math.max(.16,Math.min(1.2,(main.clientWidth-56)/plane.offsetWidth,(main.clientHeight-156)/600));
- offset=[0,0];transform();
+function fit() {
+  const main = $("main"),
+    plane = $("#plane");
+  zoom = Math.max(
+    0.16,
+    Math.min(1.2, (main.clientWidth - 56) / plane.offsetWidth, (main.clientHeight - 156) / 600),
+  );
+  offset = [0, 0];
+  transform();
 }
-function choose(i){selected=i;render();fit()}
-function change(next){history.commit(next);render()}
-function pop(title,body){
- $("#heading").textContent=title;$("#body").innerHTML=body;$("dialog").showModal();
+function choose(i) {
+  selected = i;
+  render();
+  fit();
 }
-function edit(id){
- const row=history.doc.rows.find(r=>r.id===id)||{id:null,name:"",detail:"",amount:"",saved:false,photo:-1};
- pop(row.id===null?"New record":"Edit record",`<form id="edit"><label>Name<input required autofocus name="name" maxlength="80" value="${esc(row.name)}"></label><label>Detail<input name="detail" maxlength="100" value="${esc(row.detail)}"></label><label>Amount (USD)<input name="amount" inputmode="decimal" value="${esc(row.amount)}"></label>
- <label class="check"><input type="checkbox" name="saved" ${row.saved?"checked":""}> Saved</label>
- <p role="alert"></p><div class="actions">${row.id!==null?'<button type="button" data-do="delete:'+row.id+'">Delete</button>':""}<button class="share">Save changes</button></div></form>`);
- $("#edit").onsubmit=e=>{
-  e.preventDefault();
-  try{
-   const values=Object.fromEntries(new FormData(e.target));
-   const next=updateRow(history.doc,{...row,...values,saved:!!values.saved});
-   if(row.id===null)Object.assign(view,{query:"",mode:"all"});
-   change(next);
-  }catch(error){$("dialog p").textContent=error.message}
- };
+function change(next) {
+  history.commit(next);
+  render();
 }
-function compile(source){
- const next=documentFor(source);
- if(templates.includes(history.doc.source) && source!==history.doc.source) {
-   history=historyFor(history.doc);
- }
- history.commit(next);
- Object.assign(view,{query:"",mode:"all",order:"original"});
- render();fit();
+function pop(title, body) {
+  $("#heading").textContent = title;
+  $("#body").innerHTML = body;
+  $("dialog").showModal();
 }
-function brief(){
- pop("Product brief",`<form id="compile"><label>Source<textarea rows="12" maxlength="4096" required>${esc(history.doc.source)}</textarea></label><p>Compiling replaces the current records with this source. Undo restores your edits.</p><p id="error" role="alert"></p><button class="share">Compile</button></form>`);
- $("#compile").onsubmit=e=>{e.preventDefault();try{compile($("textarea").value)}catch(error){$("#error").textContent=error.message}};
+function edit(id) {
+  const row = history.doc.rows.find((r) => r.id === id) || {
+    id: null,
+    name: "",
+    detail: "",
+    amount: "",
+    saved: false,
+    photo: -1,
+  };
+  pop(
+    row.id === null ? "New record" : "Edit record",
+    `<form id="edit"><label>Name<input required autofocus name="name" maxlength="80" value="${esc(row.name)}"></label><label>Detail<input name="detail" maxlength="100" value="${esc(row.detail)}"></label><label>Amount (USD)<input name="amount" inputmode="decimal" value="${esc(row.amount)}"></label>
+ <label class="check"><input type="checkbox" name="saved" ${row.saved ? "checked" : ""}> Saved</label>
+ <p role="alert"></p><div class="actions">${row.id !== null ? '<button type="button" data-do="delete:' + row.id + '">Delete</button>' : ""}<button class="share">Save changes</button></div></form>`,
+  );
+  $("#edit").onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      const values = Object.fromEntries(new FormData(e.target));
+      const next = updateRow(history.doc, { ...row, ...values, saved: !!values.saved });
+      if (row.id === null) Object.assign(view, { query: "", mode: "all" });
+      change(next);
+    } catch (error) {
+      $("dialog p").textContent = error.message;
+    }
+  };
 }
-function download(){
- const snapshot=JSON.stringify({doc:history.doc,selected,view}).replaceAll("<","\\u003c");
- const file='<!doctype html><html lang="en">'+document.head.outerHTML+'<body><div id="root"></div><script id="snapshot" type="application/json">'+snapshot+'</script>'+$("#licenses").outerHTML+$("#bundle").outerHTML+'</body></html>';
- const link=document.createElement("a");
- link.href=URL.createObjectURL(new Blob([file],{type:"text/html"}));
- link.download=product.manifest.slug+".html";
- link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+function compile(source) {
+  const next = documentFor(source);
+  if (templates.includes(history.doc.source) && source !== history.doc.source) {
+    history = historyFor(history.doc);
+  }
+  history.commit(next);
+  Object.assign(view, { query: "", mode: "all", order: "original" });
+  render();
+  fit();
 }
-function command(action){
- const [key,arg]=action.split(":");
- switch(key){
- case "close":return $("dialog").close();
- case "cycle":return choose((selected+1)%systems.length);
- case "select":if(arg!==undefined)return choose(+arg);pan=false;break;
- case "hand":pan=true;break;
- case "fit":return fit();
- case "in":case "out":zoom=Math.min(2,Math.max(.16,zoom*(key==="in"?1.2:1/1.2)));return transform();
- case "solo":solo=!solo;return choose(selected);
- case "play":pan=false;present=true;solo=true;return choose(selected);
- case "exit":if(standalone)return;present=false;solo=narrow.matches;return choose(selected);
- case "new":return edit(null);
- case "edit":return edit(+arg);
- case "save":return change({...history.doc,rows:history.doc.rows.map(r=>r.id===+arg?{...r,saved:!r.saved}:r)});
- case "delete":return pop("Remove record?",`<p>This removes the record from every view. You can undo the change.</p><button class="share" data-do="confirm:${arg}">Remove</button>`);
- case "confirm":return change({...history.doc,rows:history.doc.rows.filter(r=>r.id!==+arg)});
- case "filter":view.mode=view.mode==="saved"?"all":"saved";break;
- case "sort":view.order=view.order==="name"?"original":"name";break;
- case "find":{
- const search=$(`[data-index="${selected}"] input`);
- if(!search)return pop("Find","Search is not in this brief. Add search to the product brief to enable it.");
- return search.focus();
- }
- case "code":return pop("Compiled plan",`<pre>${esc(JSON.stringify(product.panels.find(p=>p.view.id===activeSystem().id),null,2))}</pre>`);
- case "undo":case "redo":history[key](); Object.assign(view,{mode:"all",order:"original",query:""});break;
- case "brief":return brief();
- case "template":{
- const source=templates[+arg];
- if(!pages.has(source))pages.set(source,historyFor(documentFor(source)));
- history=pages.get(source);
- Object.assign(view,{query:"",mode:"all",order:"original"});
- return choose(selected);
- }
- case "export":return download();
- case "menu":return pop("Subjective C",`<div class="menu">${systems.map((s,i)=>`<button data-do="select:${i}">${icon("Frame")}${s.name} / ${s.title}</button>`).join("")}<button data-do="brief">Edit brief</button><button data-do="play">Present selected frame</button><button data-do="export">Download offline app</button>${offline?"":'<a href="/">Comparison playground ↗</a>'}</div>`);
- }
- render();
+function brief() {
+  pop(
+    "Product brief",
+    `<form id="compile"><label>Source<textarea rows="12" maxlength="4096" required>${esc(history.doc.source)}</textarea></label><p>Compiling replaces the current records with this source. Undo restores your edits.</p><p id="error" role="alert"></p><button class="share">Compile</button></form>`,
+  );
+  $("#compile").onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      compile($("textarea").value);
+    } catch (error) {
+      $("#error").textContent = error.message;
+    }
+  };
 }
-root.addEventListener("click",e=>{
- const button=e.target.closest("[data-do]");
- const frame=e.target.closest("[data-index]");
- if(frame && !pan && !e.target.closest("input,label") && selected!==+frame.dataset.index){
-  selected=+frame.dataset.index;
-  if(!button){render();return}
- }
- if(button)command(button.dataset.do);
+function download() {
+  const snapshot = JSON.stringify({ doc: history.doc, selected, view }).replaceAll("<", "\\u003c");
+  const file =
+    '<!doctype html><html lang="en">' +
+    document.head.outerHTML +
+    '<body><div id="root"></div><script id="snapshot" type="application/json">' +
+    snapshot +
+    "</script>" +
+    $("#licenses").outerHTML +
+    $("#bundle").outerHTML +
+    "</body></html>";
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([file], { type: "text/html" }));
+  link.download = product.manifest.slug + ".html";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+function command(action) {
+  const [key, arg] = action.split(":");
+  switch (key) {
+    case "close":
+      return $("dialog").close();
+    case "cycle":
+      return choose((selected + 1) % systems.length);
+    case "select":
+      if (arg !== undefined) return choose(+arg);
+      pan = false;
+      break;
+    case "hand":
+      pan = true;
+      break;
+    case "fit":
+      return fit();
+    case "in":
+    case "out":
+      zoom = Math.min(2, Math.max(0.16, zoom * (key === "in" ? 1.2 : 1 / 1.2)));
+      return transform();
+    case "solo":
+      solo = !solo;
+      return choose(selected);
+    case "play":
+      pan = false;
+      present = true;
+      solo = true;
+      return choose(selected);
+    case "exit":
+      if (standalone) return;
+      present = false;
+      solo = narrow.matches;
+      return choose(selected);
+    case "new":
+      return edit(null);
+    case "edit":
+      return edit(+arg);
+    case "save":
+      return change({
+        ...history.doc,
+        rows: history.doc.rows.map((r) => (r.id === +arg ? { ...r, saved: !r.saved } : r)),
+      });
+    case "delete":
+      return pop(
+        "Remove record?",
+        `<p>This removes the record from every view. You can undo the change.</p><button class="share" data-do="confirm:${arg}">Remove</button>`,
+      );
+    case "confirm":
+      return change({ ...history.doc, rows: history.doc.rows.filter((r) => r.id !== +arg) });
+    case "filter":
+      view.mode = view.mode === "saved" ? "all" : "saved";
+      break;
+    case "sort":
+      view.order = view.order === "name" ? "original" : "name";
+      break;
+    case "find": {
+      const search = $(`[data-index="${selected}"] input`);
+      if (!search)
+        return pop("Find", "Search is not in this brief. Add search to the product brief to enable it.");
+      return search.focus();
+    }
+    case "code":
+      return pop(
+        "Compiled plan",
+        `<pre>${esc(
+          JSON.stringify(
+            product.panels.find((p) => p.view.id === activeSystem().id),
+            null,
+            2,
+          ),
+        )}</pre>`,
+      );
+    case "undo":
+    case "redo":
+      history[key]();
+      Object.assign(view, { mode: "all", order: "original", query: "" });
+      break;
+    case "brief":
+      return brief();
+    case "template": {
+      const source = templates[+arg];
+      if (!pages.has(source)) pages.set(source, historyFor(documentFor(source)));
+      history = pages.get(source);
+      Object.assign(view, { query: "", mode: "all", order: "original" });
+      return choose(selected);
+    }
+    case "export":
+      return download();
+    case "menu":
+      return pop(
+        "Subjective C",
+        `<div class="menu">${systems.map((s, i) => `<button data-do="select:${i}">${icon("Frame")}${s.name} / ${s.title}</button>`).join("")}<button data-do="brief">Edit brief</button><button data-do="play">Present selected frame</button><button data-do="export">Download offline app</button>${offline ? "" : '<a href="/">Comparison playground ↗</a>'}</div>`,
+      );
+  }
+  render();
+}
+root.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-do]");
+  const frame = e.target.closest("[data-index]");
+  if (frame && !pan && !e.target.closest("input,label") && selected !== +frame.dataset.index) {
+    selected = +frame.dataset.index;
+    if (!button) {
+      render();
+      return;
+    }
+  }
+  if (button) command(button.dataset.do);
 });
-root.addEventListener("input",e=>{
- if(!e.target.matches("[data-search]"))return;
- view.query=e.target.value;
- for(const frame of document.querySelectorAll(".frame")){
-  const input=frame.querySelector("input");
-  if(input!==e.target)input.value=view.query;
-  frame.querySelector(".results").innerHTML=collection(systems[+frame.dataset.index],product,rows());
- }
+root.addEventListener("input", (e) => {
+  if (!e.target.matches("[data-search]")) return;
+  view.query = e.target.value;
+  for (const frame of document.querySelectorAll(".frame")) {
+    const input = frame.querySelector("input");
+    if (input !== e.target) input.value = view.query;
+    frame.querySelector(".results").innerHTML = collection(systems[+frame.dataset.index], product, rows());
+  }
 });
-root.addEventListener("pointerdown",e=>{
- if(present||narrow.matches||!e.target.closest("main")||e.target.closest(".dock,#mobile")||(!pan&&e.target.closest(".frame")))return;
- drag=[e.clientX-offset[0],e.clientY-offset[1]];
- root.setPointerCapture(e.pointerId);
+root.addEventListener("pointerdown", (e) => {
+  if (
+    present ||
+    narrow.matches ||
+    !e.target.closest("main") ||
+    e.target.closest(".dock,#mobile") ||
+    (!pan && e.target.closest(".frame"))
+  )
+    return;
+  drag = [e.clientX - offset[0], e.clientY - offset[1]];
+  root.setPointerCapture(e.pointerId);
 });
-root.addEventListener("pointermove",e=>{
- if(!drag)return;
- offset=[e.clientX-drag[0],e.clientY-drag[1]];transform();
+root.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  offset = [e.clientX - drag[0], e.clientY - drag[1]];
+  transform();
 });
-root.addEventListener("lostpointercapture",()=>drag=null);
-root.addEventListener("wheel",e=>{
- if(!present&&!narrow.matches&&e.target.closest("main")&&(e.ctrlKey||e.metaKey)){
- e.preventDefault();command(e.deltaY>0?"out":"in");
- }
-},{passive:false});
-window.addEventListener("keydown",e=>{
- if($("dialog").open||e.target.matches("input,textarea,select"))return;
- const key=e.key.toLowerCase();
- if((e.metaKey||e.ctrlKey)&&key==="z"){e.preventDefault();command(e.shiftKey?"redo":"undo");return}
- if(e.metaKey||e.ctrlKey||e.altKey)return;
- if(key==="escape"&&present)return command("exit");
- if(key==="/"){e.preventDefault();return command("find")}
- if(present)return;
- if(key==="v"||key==="h")command(key==="v"?"select":"hand");
- if(e.shiftKey&&e.code==="Digit1")fit();
+root.addEventListener("lostpointercapture", () => (drag = null));
+root.addEventListener(
+  "wheel",
+  (e) => {
+    if (!present && !narrow.matches && e.target.closest("main") && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      command(e.deltaY > 0 ? "out" : "in");
+    }
+  },
+  { passive: false },
+);
+window.addEventListener("keydown", (e) => {
+  if ($("dialog").open || e.target.matches("input,textarea,select")) return;
+  const key = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && key === "z") {
+    e.preventDefault();
+    command(e.shiftKey ? "redo" : "undo");
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (key === "escape" && present) return command("exit");
+  if (key === "/") {
+    e.preventDefault();
+    return command("find");
+  }
+  if (present) return;
+  if (key === "v" || key === "h") command(key === "v" ? "select" : "hand");
+  if (e.shiftKey && e.code === "Digit1") fit();
 });
-window.addEventListener("resize",fit);
-narrow.onchange=()=>{if(!present){solo=narrow.matches;choose(selected)}};
-render();fit();
+window.addEventListener("resize", fit);
+narrow.onchange = () => {
+  if (!present) {
+    solo = narrow.matches;
+    choose(selected);
+  }
+};
+render();
+fit();

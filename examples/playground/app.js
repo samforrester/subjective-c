@@ -242,9 +242,14 @@ $("#canvas").onclick = () => {
   try {
     if (source !== productSource) throw new Error("Compile your edited brief before opening Canvas.");
     if (product.items.length > 50) throw new Error("Canvas supports up to 50 records.");
-    sessionStorage.setItem("subjective-c:handoff", JSON.stringify({
-      source, active, items: product.items.map(({name,saved})=>({name,saved}))
-    }));
+    sessionStorage.setItem(
+      "subjective-c:handoff",
+      JSON.stringify({
+        source,
+        active,
+        items: product.items.map(({ name, saved }) => ({ name, saved })),
+      }),
+    );
     location.assign("/canvas?from=playground");
   } catch (error) {
     $("#error").textContent = error.message;

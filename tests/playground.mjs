@@ -99,7 +99,7 @@ try {
   await click("#canvas");
   await page.waitForSelector(".frame .results");
   assert.equal(await page.locator(".head h2").first().textContent(), "Mise");
-  assert.equal(await page.evaluate(()=>sessionStorage.getItem("subjective-c:handoff")), null);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("subjective-c:handoff")), null);
   assert.deepEqual(errors, []);
   console.log(
     "✓ Playground consent, shared records, local and remote proposals, cancellation, mobile layout and axe",

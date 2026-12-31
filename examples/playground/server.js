@@ -25,8 +25,9 @@ export function playground({ propose } = {}) {
         const html = await canvasHTML();
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-          "Cache-Control": "no-store"
+          "Content-Security-Policy":
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "Cache-Control": "no-store",
         });
         return response.end(html);
       } catch (error) {
