@@ -221,3 +221,12 @@ export function createViewMemory(storage: { getItem(key: string): string | null;
   choose(id: string): void;
   snapshot(): { enabled: boolean; preferred: string | null; counts: Record<string, number> };
 };
+
+export type CollectionForm = "rows" | "grid" | "table";
+export function recommendCollection(input: {
+  width: number;
+  count: number;
+  images?: number;
+  task?: "compare" | "browse" | "find";
+  current?: CollectionForm;
+}): { form: CollectionForm; reason: string };
