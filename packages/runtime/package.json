@@ -12,7 +12,12 @@
       "types": "./src/browser.d.ts",
       "default": "./src/browser.js"
     },
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./systems": {
+      "types": "./src/systems/index.d.ts",
+      "default": "./src/systems/index.js"
+    },
+    "./systems.css": "./src/systems/systems.css"
   },
   "files": [
     "src",

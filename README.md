@@ -8,6 +8,24 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ![Orbit running as a command-center interpretation with the Subjective C inspector open](docs/assets/orbit-preview.png)
 
+## Canvas
+
+[Open the Canvas guide](docs/CANVAS.md) to edit one collection through an Apple-style grouped list, Figma SDS cards and a Geist table. Run `npm ci`, then `npm run playground` and visit `/canvas`. Import a CSV, then choose **Adaptive layout…** to switch views by task and screen width. Choose **Export** for a working offline HTML file.
+
+Run `npm run build:canvas` to generate the offline editor and a ready-to-use example in `dist/canvas/`. Open `Adaptive-Inventory.html`, choose **Auto → Compare values**, apply the change and narrow the window.
+
+![Subjective C Canvas](docs/assets/canvas.png)
+
+## Compare three live interfaces
+
+Run `npm ci` and `npm run playground` to compile a product brief into a guided grid, a mobile list and an expert table. Try `expert then search "brand"` in the assistant. Approve the two steps and see the table change. [The playground guide](examples/playground/README.md) covers your own data, opt-in memory and the optional model connection.
+
+![Three live interpretations sharing the same project data](docs/assets/playground.png)
+
+## Try a changing goal
+
+In the Same SF demo, choose **Hike then dinner then dancing**. Preview the stops, switch between views, and undo a change. Press **/** to find any of the 22 places from any step. The [journey guide](docs/JOURNEYS.md) covers local planning, the optional Vercel AI SDK adapter and the research behind the design.
+
 ## The idea
 
 Traditional frontend code says:

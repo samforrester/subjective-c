@@ -3061,7 +3061,7 @@ button.sc-row-arrow {
 }
 
 @media (min-width: 1260px) {
-  .sc-with-devtools .sc-app-frame {
+  .sc-with-devtools:has(.sc-inspector:not(.is-closed)) .sc-app-frame {
     padding-right: 374px;
   }
 
@@ -3398,3 +3398,43 @@ button.sc-row-arrow {
     transition-duration: .01ms !important;
   }
 }
+
+/* Keep step positions stable as the interpretation changes. */
+.sc-journey { margin-top: 20px; max-width: 700px; text-align: left; }
+.sc-journey-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sc-journey .sc-journey-bar h2 { margin: 0; color: var(--sc-text); font: 650 15px/1.4 system-ui; letter-spacing: normal; }
+.sc-journey button { cursor: pointer; background: transparent; color: var(--sc-text); border: 0; font: 600 13px/1.4 system-ui; }
+.sc-journey-bar button { padding: 10px; text-decoration: underline; text-underline-offset: 3px; }
+.sc-journey ol { margin: 4px 0; padding: 0; list-style: none; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(152px, 100%), 1fr)); }
+.sc-journey li button { width: 100%; height: 100%; padding: 14px; border: 1px solid var(--sc-line); background: var(--sc-panel-solid); border-radius: 14px; text-align: left; overflow-wrap: anywhere; }
+.sc-journey li span { display: block; margin-bottom: 6px; font: 650 11px/1.4 ui-monospace, monospace; }
+.sc-journey li button:hover { border-color: currentColor; }
+.sc-journey li [aria-current] { color: var(--sc-on-accent); background: var(--sc-accent); }
+.sc-journey p { margin: 8px 0; color: var(--sc-text); font: 500 13px/1.5 system-ui; }
+.sc-journey :focus-visible, .sc-intent-search:focus-within { outline: 2px solid var(--sc-text); outline-offset: 3px; }
+
+/* Decorative silhouettes must leave the status and plan controls reachable. */
+.sc-adaptive-mode .sc-hero-adaptive {
+  clip-path: none;
+  border-radius: var(--sc-radius);
+  padding-top: max(64px, 5vw);
+}
+.sc-adaptive-mode .sc-adaptive-hero-copy { min-width: 0; }
+.sc-adaptive-mode .sc-hero-adaptive h1 {
+  max-width: 14ch;
+  font-size: clamp(40px, 6.2vw, 94px);
+  line-height: .95;
+  overflow-wrap: anywhere;
+}
+.sc-adaptive-status summary { padding: 8px 0; margin-top: -8px; }
+@media (max-width: 600px) {
+  .sc-journey ol { grid-template-columns: 1fr; }
+  .sc-journey li button { padding: 10px 14px; }
+  .sc-journey li span { margin-bottom: 3px; }
+}
+.sc-motion-reduced .sc-main > * { animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .sc-main > * { animation-delay: 0s; }
+}
+.sc-more-items { margin-top: 20px; border-top: 1px solid var(--sc-line); }
+.sc-more-items summary { padding: 16px 4px; cursor: pointer; color: var(--sc-text); font-weight: 650; }

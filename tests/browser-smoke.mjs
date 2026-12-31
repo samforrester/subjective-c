@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { devProject } from "subjective-c";
 
@@ -14,6 +15,35 @@ try {
   await page.goto(`${app.url}?seed=browser-smoke`);
   await page.getByRole("heading", { name: /which san francisco/i }).first().waitFor();
   const canonicalUrl = page.url();
+  const snapshot = () => page.evaluate(() => ({
+    variant: window.SubjectiveC.variant.id,
+    visitor: window.SubjectiveC.visitorModel,
+    storage: JSON.stringify(sessionStorage),
+    url: location.href
+  }));
+  const initial = await snapshot();
+  await page.getByRole("button", { name: /hike then dinner then dancing/i }).click();
+  const controls = page.getByRole("region", { name: "Plan controls" });
+  await controls.getByText("Preview your plan").waitFor();
+  assert.deepEqual(await snapshot(), initial);
+  await controls.getByRole("button", { name: "Dismiss" }).click();
+  assert.deepEqual(await snapshot(), initial);
+  await page.evaluate(() => window.SubjectiveC.previewJourney({ steps: ["outdoors", "north-beach", "nightlife"] }));
+  await controls.getByRole("button", { name: /outside mode/i }).click();
+  const outside = await snapshot();
+  assert.equal(outside.visitor.intent, "outdoors");
+  assert.equal(outside.url, canonicalUrl);
+  await controls.getByRole("button", { name: /north beach date/i }).click();
+  assert.equal((await snapshot()).visitor.intent, "north-beach");
+  assert.equal(await page.locator('[aria-current="step"]:focus').count(), 1);
+  const audit = await new AxeBuilder({ page }).include(".sc-journey").analyze();
+  assert.deepEqual(audit.violations.map(v => v.id), []);
+  await controls.getByRole("button", { name: "Undo" }).click();
+  assert.deepEqual(await snapshot(), outside);
+  await page.getByText("Why this view?", { exact: true }).click();
+  await page.getByRole("button", { name: "Reset my view" }).click();
+  assert.equal(await controls.count(), 0);
+
   await page.getByRole("textbox", { name: "Describe what you want" }).fill("a quiet sunset hike with ocean views");
   await page.getByRole("textbox", { name: "Describe what you want" }).press("Enter");
   await page.getByRole("heading", { name: /find the edge of the city/i }).waitFor();
@@ -23,6 +53,11 @@ try {
   const search = page.getByRole("searchbox");
   await search.fill("no-result-by-design");
   await page.getByText(/no matching places/i).waitFor();
+  await search.fill("Sotto Mare");
+  await page.getByRole("button", { name: "Open Sotto Mare" }).click();
+  await page.getByRole("dialog").getByText("Sotto Mare", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal((await snapshot()).visitor.intent, "outdoors");
   await search.fill("");
   await page.getByRole("button", { name: /open lands end coastal trail/i }).click();
   await page.getByRole("dialog").waitFor();
@@ -83,6 +118,14 @@ try {
   if (enforcement.deniedWithoutHost.executed !== 0 || enforcement.deniedWithoutHost.denied !== 1 || enforcement.authorized.executed !== 1) {
     throw new Error(`Action enforcement failed: ${JSON.stringify(enforcement)}`);
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(app.url + "?seed=demo&interpretation=dream-fold");
+  await page.getByRole("button", { name: /hike then dinner then dancing/i }).click();
+  await controls.getByText("Preview your plan").waitFor();
+  await page.getByText("Why this view?", { exact: true }).click();
+  await page.getByRole("button", { name: "Reset my view" }).click();
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const interpretations = ["muni-control", "sutro-fog", "sfo-departures", "ferry-tide", "mission-neon", "golden-gate", "exploratorium-lab", "ship-command", "bart-platform", "gravity-well", "dream-fold"];
   for (const interpretation of interpretations) {
     await page.goto(`${app.url}?seed=audit&interpretation=${interpretation}`);

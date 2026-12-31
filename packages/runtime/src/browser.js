@@ -247,6 +247,27 @@ function renderSidebar(manifest, variant) {
     </aside>`;
 }
 
+function renderJourney(view) {
+  if (!view || !Array.isArray(view.steps)) return "";
+  const { steps, pending, active, notice, canUndo } = view;
+  if (!steps.length && !notice && !canUndo) return "";
+  const title = notice || (pending ? "Preview your plan" : steps.length ? "Your plan" : "Previous views");
+  return `
+    <section class="sc-journey" aria-label="Plan controls">
+      <div class="sc-journey-bar">
+        <h2 tabindex="-1" data-sc-journey-heading>${escapeHtml(title)}</h2>
+        ${pending || notice ? '<button type="button" data-sc-journey="dismiss">Dismiss</button>' :
+          canUndo ? '<button type="button" data-sc-journey="undo">Undo</button>' : ""}
+      </div>
+      ${steps.length ? `<ol>${steps.map((step, index) => `
+        <li><button type="button" data-sc-journey="${index}" ${active === index ? 'aria-current="step"' : ""}>
+          <span>0${index + 1} / ${escapeHtml(step.label)}</span>
+          <strong>${escapeHtml(step.detail)}</strong>
+        </button></li>`).join("")}</ol>` : ""}
+      ${pending ? "<p>Choose a step to switch views. You can undo the change.</p>" : ""}
+    </section>`;
+}
+
 function renderHero(manifest, variant, data = {}) {
   const tone = manifest.intent.tone.slice(0, 4);
   const goal = shortGoal(manifest.intent.goal, variant.composition.copyMode);
@@ -278,6 +299,7 @@ function renderHero(manifest, variant, data = {}) {
             <label><span class="sc-sr-only">Describe what you want</span><input name="intent" autocomplete="off" placeholder="${escapeHtml(adaptiveHero.placeholder || "What are you in the mood for?")}" required></label>
             <button type="submit">Reinterpret <span aria-hidden="true">→</span></button>
           </form>
+          ${renderJourney(adaptation?.journey)}
           ${prompts.length ? `<div class="sc-intent-prompts"><span>Try</span>${prompts.map((prompt) => `<button type="button" data-sc-intent-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}</button>`).join("")}</div>` : ""}
         </div>
         <div class="sc-adaptive-signal" aria-hidden="true"><span>${escapeHtml(interpretation.symbol)}</span><i></i><i></i><i></i></div>
@@ -434,8 +456,16 @@ function renderBoard(items) {
     </div>`;
 }
 
+function collectionItems(data) {
+  const featured = Array.isArray(data?.items) ? data.items : [];
+  if (!Array.isArray(data?.catalog)) return featured;
+  const keys = new Set(featured.map(item => item.id ?? item.name));
+  return [...featured, ...data.catalog.filter(item => !keys.has(item.id ?? item.name))];
+}
+
 function renderCollection(manifest, data, variant) {
   const items = Array.isArray(data.items) ? data.items : [];
+  const more = collectionItems(data).slice(items.length);
   const filter = getCapability(manifest, "filter");
   const search = getCapability(manifest, "search");
   const form = variant.composition.collection;
@@ -462,6 +492,10 @@ function renderCollection(manifest, data, variant) {
         </div>
       </header>
       ${body}
+      ${more.length ? `<details class="sc-more-items" data-sc-more>
+        <summary>Browse ${more.length} more ${escapeHtml(manifest.domain.plural.toLowerCase())}</summary>
+        <div class="sc-item-rows">${more.map((item, index) => renderItemRow(item, items.length + index)).join("")}</div>
+      </details>` : ""}
       <p class="sc-empty-state" hidden data-sc-empty>No matching ${escapeHtml(manifest.domain.plural.toLowerCase())}.</p>
     </section>`;
 }
@@ -770,6 +804,13 @@ function updateSearch(target, value) {
     entry.hidden = !matches;
     if (matches) visible += 1;
   }
+  const more = target.querySelector("[data-sc-more]");
+  if (more) {
+    if (query && !more.hasAttribute("data-was-open")) more.dataset.wasOpen = String(more.open);
+    more.hidden = Boolean(query && !more.querySelector("[data-searchable]:not([hidden])"));
+    more.open = query ? !more.hidden : more.dataset.wasOpen === "true";
+    if (!query) delete more.dataset.wasOpen;
+  }
   const empty = target.querySelector("[data-sc-empty]");
   if (empty) empty.hidden = visible > 0;
 }
@@ -821,7 +862,7 @@ export function hydrateSubjective(target, state, options = {}) {
 function bindSubjective(target, state, options = {}) {
 
   const callbacks = state.callbacks || {};
-  const items = Array.isArray(state.data?.items) ? state.data.items : [];
+  const items = collectionItems(state.data);
   const allowedActions = new Map((state.plan?.actions || state.manifest.capabilities || []).map((action) => [action.id, action]));
 
   target.onclick = async (event) => {
@@ -837,6 +878,11 @@ function bindSubjective(target, state, options = {}) {
     const cinemaStop = element.closest("[data-sc-cinema-stop]");
     if (cinemaStop) {
       callbacks.onInterpretationChange?.(cinemaStop.getAttribute("data-sc-cinema-stop"));
+      return;
+    }
+
+    if (element.matches("[data-sc-journey]")) {
+      callbacks.onJourneyChange?.(element.getAttribute("data-sc-journey"));
       return;
     }
 
@@ -1032,7 +1078,7 @@ function bindSubjective(target, state, options = {}) {
       due: "Just added",
       tags: ["New"]
     };
-    callbacks.onDataChange?.({ ...state.data, items: [nextItem, ...items] });
+    callbacks.onDataChange?.({ ...state.data, items: [nextItem, ...(state.data?.items || [])] });
     createForm.closest("dialog")?.close();
   };
   createForm?.addEventListener("submit", createSubmitHandler);

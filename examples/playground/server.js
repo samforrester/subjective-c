@@ -1,0 +1,104 @@
+import { canvasHTML } from "./canvas/bundle.js";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { validateJourney } from "@subjective-c/core";
+import { buildProduct } from "./product.js";
+
+const files = new Set(["index.html", "app.js", "product.js", "styles.css"]);
+const mime = { js: "text/javascript", css: "text/css", html: "text/html" };
+
+export function playground({ propose } = {}) {
+  return createServer(async (request, response) => {
+    const send = (status, value) => {
+      response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      response.end(JSON.stringify(value));
+    };
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    );
+    const path = request.url.split("?")[0].slice(1) || "index.html";
+    if (path === "canvas" && request.method === "GET") {
+      try {
+        const html = await canvasHTML();
+        response.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy":
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "Cache-Control": "no-store",
+        });
+        return response.end(html);
+      } catch (error) {
+        console.error(error);
+        return send(500, "Unable to build canvas");
+      }
+    }
+    if (path === "api/propose" && request.method === "POST" && propose) {
+      if (
+        request.headers.origin !== "http://127.0.0.1:" + request.socket.localPort ||
+        request.headers["content-type"] !== "application/json"
+      )
+        return send(403, null);
+      let body = "";
+      request.setEncoding("utf8");
+      let config, goal;
+      try {
+        for await (const chunk of request) {
+          body += chunk;
+          if (body.length > 32000) return send(413, null);
+        }
+        const input = JSON.parse(body);
+        goal = input.goal;
+        if (typeof goal !== "string" || !goal.trim() || goal.length > 1024) return send(400, null);
+        config = buildProduct(input.source).catalog;
+      } catch {
+        return send(400, null);
+      }
+      const controller = new AbortController();
+      response.on("close", () => controller.abort());
+      try {
+        const plan = await propose({
+          config,
+          request: goal,
+          abortSignal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+        });
+        return send(200, plan === null ? null : validateJourney(plan, config));
+      } catch {
+        return send(502, null);
+      }
+    }
+    if (request.method !== "GET") return send(405, null);
+    if (path === "api/settings") return send(200, { remote: Boolean(propose) });
+    const file = path === "purify.js" ? "../../node_modules/dompurify/dist/purify.es.mjs" : files.has(path)
+      ? path
+      : /^packages\/core\/src\/[a-z]+\.js$/.test(path)
+        ? "../../" + path
+        : null;
+    if (!file) return send(404, null);
+    try {
+      const content = await readFile(new URL(file, import.meta.url));
+      response.writeHead(200, { "Content-Type": mime[path.split(".").pop()] + "; charset=utf-8" });
+      response.end(content);
+    } catch {
+      send(404, null);
+    }
+  });
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const preview = process.argv.includes("--preview");
+  const model = !preview && process.env.SUBJECTIVE_MODEL;
+  let propose;
+  if (model) {
+    if (!process.env.AI_GATEWAY_API_KEY)
+      throw new Error("Set AI_GATEWAY_API_KEY or unset SUBJECTIVE_MODEL to run locally.");
+    const { proposeJourney } = await import("../ai-sdk/propose.js");
+    propose = (options) => proposeJourney({ ...options, model });
+  }
+  const server = playground({ propose });
+  server.listen(preview ? 3000 : Number(process.env.PORT ?? 4321), preview ? "0.0.0.0" : "127.0.0.1", () => {
+    console.log("Subjective C playground • http://127.0.0.1:" + server.address().port);
+  });
+}

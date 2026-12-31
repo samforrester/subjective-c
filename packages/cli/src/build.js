@@ -152,7 +152,7 @@ function browserEntry({ source, manifest, data, config, registry, themeTokens, d
     }
   };
 
-  return `import { compileSubjective, createSubjectivePlan, createVariant, createVisitorModel, normalizeAdaptationConfig, observeVisitorSignal, resolveAdaptiveData, SUBJECTIVE_INTERPRETATIONS } from "./_subjective/core/index.js";
+  return `import { compileSubjective, createSubjectivePlan, createVariant, createVisitorModel, normalizeAdaptationConfig, planJourney, validateJourney, observeVisitorSignal, resolveAdaptiveData, SUBJECTIVE_INTERPRETATIONS } from "./_subjective/core/index.js";
 import { createPreferenceStore, mountSubjective } from "./_subjective/runtime/browser.js";
 
 let source = ${JSON.stringify(source)};
@@ -256,7 +256,100 @@ function persistVisitor() {
   try { visitorStorage?.setItem(visitorStorageKey, JSON.stringify(visitorModel)); } catch {}
 }
 
+let journey = null;
+let preview = null;
+let notice = "";
+const historyStack = [];
+
+function journeyView() {
+  const current = preview || journey?.plan;
+  return {
+    pending: Boolean(preview),
+    notice,
+    canUndo: historyStack.length > 0,
+    active: preview ? -1 : journey?.index,
+    steps: (current?.steps || []).map(id => {
+      const intent = adaptationConfig.intents.find(entry => entry.id === id);
+      const layer = baseData.experiences?.[id] || baseData;
+      return { label: intent.label, detail: layer.items?.[0]?.name || layer.hero?.title || intent.description };
+    })
+  };
+}
+
+function showJourney() {
+  render();
+  target.querySelector("[data-sc-journey-heading]")?.focus();
+}
+
+// Host applications can offer structured model output here. Only a click
+// commits the proposal. Never accept model-supplied labels or action payloads.
+function previewJourney(candidate) {
+  if (!adaptationConfig.journeys) throw new Error("Journeys are disabled.");
+  preview = validateJourney(candidate, adaptationConfig);
+  notice = "";
+  showJourney();
+}
+
+function rememberView() {
+  historyStack.push({ visitorModel, interpretation, seed, journey });
+  if (historyStack.length > 10) historyStack.shift();
+}
+
+function changeJourney(command) {
+  if (command === "dismiss") {
+    preview = null;
+    notice = "";
+    render();
+    target.querySelector("[data-sc-intent-form] input")?.focus();
+    return;
+  }
+  if (command === "undo") {
+    if (!historyStack.length) return;
+    ({ visitorModel, interpretation, seed, journey } = historyStack.pop());
+  } else {
+    const plan = preview || journey?.plan;
+    const index = Number(command);
+    if (!Number.isInteger(index) || !plan?.steps[index]) return;
+    rememberView();
+    journey = { plan, index };
+    visitorModel = observeVisitorSignal(visitorModel, { kind: "select", intent: plan.steps[index] }, adaptationConfig);
+    interpretation = interpretationIds.has(interpretationFromUrl) ? interpretationFromUrl : visitorModel.interpretation;
+    seed = seedFromUrl || "visitor:" + visitorModel.intent;
+  }
+  preview = null;
+  notice = "";
+  data = resolveAdaptiveData(baseData, visitorModel, adaptationConfig);
+  persistVisitor();
+  render();
+  (target.querySelector('[aria-current="step"]') || target.querySelector("[data-sc-intent-form] input"))?.focus();
+}
+
+function handleJourneySearch(text) {
+  const plan = planJourney(text, adaptationConfig);
+  if (!plan) {
+    preview = null;
+    notice = "I couldn’t match each step. Try one goal at a time, separated by “then”.";
+    showJourney();
+  } else if (plan.steps.length === 1) {
+    preview = plan;
+    changeJourney("0");
+  } else {
+    previewJourney(plan);
+  }
+}
+
 function recordVisitorSignal(signal, shouldRender = true) {
+  if (!adaptationConfig.enabled) return;
+  if (adaptationConfig.journeys) {
+    if (signal.kind === "search") return handleJourneySearch(signal.text);
+    if (signal.kind === "view" || signal.kind === "engage") {
+      if (preview || journey) return;
+    } else {
+      rememberView();
+      journey = preview = null;
+      notice = "";
+    }
+  }
   visitorModel = observeVisitorSignal(visitorModel, signal, adaptationConfig);
   data = resolveAdaptiveData(baseData, visitorModel, adaptationConfig);
   if (!interpretationFromUrl && visitorModel.interpretation && interpretationIds.has(visitorModel.interpretation)) interpretation = visitorModel.interpretation;
@@ -269,10 +362,13 @@ function recordVisitorSignal(signal, shouldRender = true) {
 }
 
 function resetAdaptation() {
+  historyStack.length = 0;
+  journey = preview = null;
+  notice = "";
   visitorModel = createVisitorModel(adaptationConfig);
   data = resolveAdaptiveData(baseData, visitorModel, adaptationConfig);
   interpretation = interpretationIds.has(interpretationFromUrl) ? interpretationFromUrl : visitorModel.interpretation;
-  seed = assignedSeed(context);
+  seed = seedFromUrl || assignedSeed(context);
   try { visitorStorage?.removeItem(visitorStorageKey); } catch {}
   transition(() => {});
   requestAnimationFrame(() => scrollTo({ top: 0, behavior: "auto" }));
@@ -307,7 +403,8 @@ function render() {
   document.documentElement.dataset.subjectiveVariant = variant.id;
   document.documentElement.dataset.subjectiveLayout = variant.layout;
   document.documentElement.dataset.subjectiveInterpretation = variant.theme.interpretation;
-  window.SubjectiveC = { source, manifest, variant, plan, data, context, novelty, seed, interpretation, preferences, visitorModel, adaptationConfig, reinterpret, setInterpretation, recordVisitorSignal, resetAdaptation, setCinemaPhase, toggleCinemaAutoplay, exitCinema };
+  if (adaptationConfig.journeys) data.adaptation.journey = journeyView();
+  window.SubjectiveC = { previewJourney, source, manifest, variant, plan, data, context, novelty, seed, interpretation, preferences, visitorModel, adaptationConfig, reinterpret, setInterpretation, recordVisitorSignal, resetAdaptation, setCinemaPhase, toggleCinemaAutoplay, exitCinema };
   mountSubjective(target, {
     source,
     manifest,
@@ -373,6 +470,7 @@ function render() {
       onVisitorSignal(signal) {
         recordVisitorSignal(signal, signal.kind !== "view");
       },
+      onJourneyChange: changeJourney,
       onAdaptationReset: resetAdaptation,
       onToggleLock() {
         locked = !locked;

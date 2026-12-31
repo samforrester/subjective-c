@@ -1,8 +1,10 @@
 import type { ActionContract, SubjectiveManifest, SubjectivePlan, SubjectiveVariant } from "@subjective-c/core";
 
 export type SubjectiveData = {
+  catalog?: SubjectiveData["items"];
   metrics?: Array<{ label: string; value: string; delta?: string }>;
   items?: Array<{
+    id?: string;
     name: string;
     status?: string;
     owner?: string;
@@ -26,6 +28,7 @@ export type RuntimeCallbacks = {
   onDataChange?(data: SubjectiveData): void;
   onPreferenceChange?(preferences: Readonly<RuntimePreferences>): void;
   onVisitorSignal?(signal: { kind: "search" | "select" | "view" | "engage"; text?: string; tags?: string[]; intent?: string }): void;
+  onJourneyChange?(command: string): void;
   onAdaptationReset?(): void;
   onCinemaPhaseChange?(phase: "intro" | "live" | "outro"): void;
   onCinemaAutoplay?(): void;

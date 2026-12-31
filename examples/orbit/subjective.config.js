@@ -3,30 +3,31 @@ const place = (name, neighborhood, category, description, tags, detail, icon = "
 });
 const signal = (text, tag) => ({ actor: "SF signal", text, time: "Live context", tag });
 
-export default {
+const orbit = {
   novelty: 0.78,
   devtools: true,
   inspectorOpen: false,
   context: { experience: "returning", device: "auto", attention: "focused", input: "auto", motion: "auto", contrast: "auto" },
   adaptation: {
     storage: "session",
+    journeys: true,
     defaultIntent: "discover",
     intents: [
-      { id: "discover", label: "Open to anything", description: "A broad city mix until your searches and choices reveal a stronger direction.", interpretation: "dream-fold", keywords: ["surprise", "anything", "explore", "random", "first time", "best", "weekend"], prompts: ["Surprise me"] },
+      { id: "discover", label: "Open to anything", description: "A broad city mix until your searches and choices reveal a stronger direction.", interpretation: "dream-fold", keywords: ["surprise", "anything", "explore", "random", "first time", "best", "weekend"], prompts: ["Hike then dinner then dancing"] },
       { id: "outdoors", label: "Outside mode", description: "Terrain, weather, effort, and daylight move ahead of everything else.", interpretation: "golden-gate", keywords: ["hike", "trail", "outside", "outdoors", "nature", "sunset", "views", "walk", "park", "run", "bike"], prompts: ["I need to get outside"] },
       { id: "marina-social", label: "Marina social", description: "Group energy, walking distance, and an easy next stop become the organizing logic.", interpretation: "ferry-tide", keywords: ["marina", "drinks", "bar", "friends", "group", "happy hour", "cocktail", "social", "sports"], prompts: ["Drinks with friends"] },
-      { id: "nightlife", label: "After dark", description: "Music, set times, and momentum replace the daytime city guide.", interpretation: "mission-neon", keywords: ["club", "clubbing", "dance", "dj", "music", "late", "nightlife", "party", "techno", "house"], prompts: ["I want to dance"] },
+      { id: "nightlife", label: "After dark", description: "Music, set times, and momentum replace the daytime city guide.", interpretation: "mission-neon", keywords: ["club", "clubbing", "dance", "dancing", "dj", "music", "late", "nightlife", "party", "techno", "house"], prompts: ["I want to dance"] },
       { id: "north-beach", label: "North Beach date", description: "The city slows down around atmosphere, Italian food, and what comes after dinner.", interpretation: "sutro-fog", keywords: ["italian", "pasta", "pizza", "date", "romantic", "north beach", "dinner", "wine", "anniversary"], prompts: ["Italian date night"] },
       { id: "family", label: "Family day", description: "Short transfers, reliable landmarks, and flexible pacing take priority.", interpretation: "exploratorium-lab", keywords: ["parents", "kids", "family", "accessible", "museum", "easy", "visiting", "tour", "day trip"], prompts: ["Show my parents around"] }
     ]
   },
   data: {
-    hero: { eyebrow: "One city / one URL", title: "Which San Francisco do you need?", description: "Search naturally. This page will change its hierarchy, language, recommendations, and interface around what matters to you.", placeholder: "Try “a quiet sunset hike” or “somewhere to dance”…" },
+    hero: { eyebrow: "One city / one URL", title: "Which San Francisco do you need?", description: "Search naturally. This page will change its hierarchy, language, recommendations, and interface around what matters to you.", placeholder: "Try “a hike then dinner then dancing”…" },
     metrics: [{ label: "Neighborhoods in range", value: "12", delta: "Citywide" }, { label: "Open directions", value: "1 tap", delta: "Stable action" }, { label: "Your current signal", value: "Broad", delta: "Still learning" }, { label: "Canonical URLs", value: "1", delta: "Always" }],
     items: [
       place("Lands End", "Outer Richmond", "Outside", "Cliffside paths, cypress, and a Pacific horizon that changes the scale of the day.", ["Trail", "Sunset", "Ocean"], "2.8 mi", "△"),
       place("North Beach after dinner", "North Beach", "Night walk", "Espresso, old neon, and a route that works better without an itinerary.", ["Italian", "Walk", "Late"], "3 stops", "◇"),
-      place("Tunnel Tops", "Presidio", "Open space", "A forgiving first move with bridge views and enough room for plans to change.", ["Views", "Easy", "Group"], "All afternoon", "⌁"),
+      place("Presidio Tunnel Tops", "Presidio", "Open space", "A forgiving first move with bridge views and enough room for plans to change.", ["Views", "Easy", "Group"], "All afternoon", "⌁"),
       place("The Interval", "Fort Mason", "Cocktails", "A waterfront room for curious drinks and conversations that can run long.", ["Cocktails", "Design", "Waterfront"], "Pier 2", "≈")
     ],
     activity: [signal("is keeping the whole city in play while it learns from this session", "Discover")],
@@ -64,3 +65,12 @@ export default {
     }
   }
 };
+
+// This example uses unique editorial names as keys. Prefer domain IDs in a live app.
+const layers = [orbit.data, ...Object.values(orbit.data.experiences)];
+const places = new Map(layers.flatMap(layer => layer.items.map(item => [item.name, item])));
+for (const layer of layers) {
+  layer.items = layer.items.map(item => places.get(item.name));
+}
+orbit.data.catalog = [...places.values()];
+export default orbit;

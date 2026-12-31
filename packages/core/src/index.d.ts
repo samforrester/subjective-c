@@ -12,15 +12,16 @@ export type AdaptationIntent = {
   id: string;
   label: string;
   description?: string;
-  interpretation?: string;
+  interpretation?: string | null;
   keywords?: string[];
   prompts?: string[];
 };
 
 export type AdaptationConfig = {
   enabled?: boolean;
-  storage?: "session" | "local" | "none";
-  defaultIntent?: string;
+  journeys?: boolean;
+  storage?: "session" | "memory" | "local" | "none";
+  defaultIntent?: string | null;
   intents: AdaptationIntent[];
 };
 
@@ -202,3 +203,30 @@ export type SubjectiveInterpretation = Readonly<{
   activity: readonly string[];
 }>;
 export const SUBJECTIVE_INTERPRETATIONS: ReadonlyArray<SubjectiveInterpretation>;
+
+export type Journey = Readonly<{ steps: readonly string[] }>;
+export function planJourney(text: string, config: AdaptationConfig): Journey | null;
+export function validateJourney(value: unknown, config: AdaptationConfig): Journey;
+export function journeySchema(config: AdaptationConfig): {
+  type: "object";
+  additionalProperties: false;
+  required: ["steps"];
+  properties: { steps: { type: "array"; minItems: 1; maxItems: 5; items: { type: "string"; enum: string[] } } };
+};
+
+export function createAssistantCatalog(plans: SubjectivePlan[], views: AdaptationIntent[], actions: AdaptationIntent[]): Readonly<AdaptationConfig>;
+export function createViewMemory(storage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }, key: string, ids: string[]): {
+  enable(): void;
+  forget(): void;
+  choose(id: string): void;
+  snapshot(): { enabled: boolean; preferred: string | null; counts: Record<string, number> };
+};
+
+export type CollectionForm = "rows" | "grid" | "table";
+export function recommendCollection(input: {
+  width: number;
+  count: number;
+  images?: number;
+  task?: "compare" | "browse" | "find";
+  current?: CollectionForm;
+}): { form: CollectionForm; reason: string };
