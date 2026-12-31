@@ -14,6 +14,8 @@ The design bet is that people will accept larger changes in presentation when th
 
 Run `npm ci` and `npm run dev` at the repository root. Choose **Hike then dinner then dancing**. The preview shows one featured place per step. Pick Outside mode, press **/** and search for **Sotto Mare**. Open it without leaving the trail view. Switch to North Beach date and use **Undo**. The page URL, action contract and searchable catalog stay stable.
 
+[Desktop preview](assets/journey-desktop.png) · [Mobile preview](assets/journey-mobile.png) · Both captures use `?seed=demo` with reduced motion.
+
 Orbit uses 22 sample records. Times, weather and transit figures are illustrative. The sequence does not check opening hours, route feasibility or availability.
 
 ## Host contract
