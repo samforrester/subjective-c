@@ -31,7 +31,7 @@ export function normalizeAdaptationConfig(input = {}) {
   const defaultIntent = ids.has(input.defaultIntent) ? input.defaultIntent : intents[0].id;
   return Object.freeze({
     enabled: input.enabled !== false,
-    storage: input.storage === "local" ? "local" : input.storage === "none" ? "memory" : "session",
+    storage: input.storage === "local" ? "local" : ["none", "memory"].includes(input.storage) ? "memory" : "session",
     defaultIntent,
     intents: Object.freeze(intents)
   });
@@ -54,13 +54,17 @@ function resolve(scores, config, evidence = []) {
   };
 }
 
+function nonnegative(value) {
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
 export function createVisitorModel(configInput = {}, initial = {}) {
   const config = normalizeAdaptationConfig(configInput);
-  const scores = Object.fromEntries(config.intents.map(({ id }) => [id, Math.max(0, Number(initial.scores?.[id] || 0))]));
+  const scores = Object.fromEntries(config.intents.map(({ id }) => [id, nonnegative(initial.scores?.[id])]));
   const evidence = Array.isArray(initial.evidence) ? initial.evidence.slice(-16).filter((entry) => entry && typeof entry.reason === "string") : [];
   return Object.freeze({
     schema: "subjective-c/visitor@0.1",
-    revision: Math.max(0, Number(initial.revision || 0)),
+    revision: nonnegative(initial.revision),
     ...resolve(scores, config, evidence),
     evidence: Object.freeze(evidence)
   });
@@ -69,15 +73,17 @@ export function createVisitorModel(configInput = {}, initial = {}) {
 export function observeVisitorSignal(model, signal = {}, configInput = {}) {
   const config = normalizeAdaptationConfig(configInput);
   if (!config.enabled) return createVisitorModel(config, model);
-  const scores = Object.fromEntries(config.intents.map(({ id }) => [id, Number(model?.scores?.[id] || 0) * 0.94]));
-  const kind = SIGNAL_WEIGHTS[signal.kind] ? signal.kind : "engage";
+  const selected = signal.kind === "select" && config.intents.some(({ id }) => id === signal.intent);
+  // A declared change of direction starts a new scoring window.
+  const scores = Object.fromEntries(config.intents.map(({ id }) => [id, selected ? 0 : nonnegative(model?.scores?.[id]) * 0.94]));
+  const kind = Object.hasOwn(SIGNAL_WEIGHTS, signal.kind) ? signal.kind : "engage";
   const signalTokens = tokens([signal.text, ...(signal.tags || [])].filter(Boolean).join(" "));
   const evidence = [...(model?.evidence || [])].slice(-15);
 
   for (const intent of config.intents) {
     const direct = kind === "select" && signal.intent === intent.id;
-    const matched = signalTokens.filter((token) => intent.keywords.some((keyword) => keyword === token || (token.length >= 4 && keyword.length >= 4 && (keyword.includes(token) || token.includes(keyword)))));
-    const points = direct ? SIGNAL_WEIGHTS.select : matched.length * SIGNAL_WEIGHTS[kind];
+    const matched = signalTokens.map((token) => intent.keywords.find((keyword) => keyword === token || (token.length >= 4 && keyword.length >= 4 && (keyword.includes(token) || token.includes(keyword))))).filter(Boolean);
+    const points = selected ? (direct ? SIGNAL_WEIGHTS.select : 0) : matched.length * SIGNAL_WEIGHTS[kind];
     if (!points) continue;
     scores[intent.id] += points;
     evidence.push({ intent: intent.id, reason: direct ? `You chose “${intent.label}”.` : `${kind === "search" ? "Your search" : "Your activity"} matched ${matched.slice(0, 3).join(", ")}.` });
