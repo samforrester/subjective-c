@@ -1,0 +1,7 @@
+{
+  "name": "subjective-c-journey-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test example.test.js" },
+  "dependencies": { "ai": "7.1.23" }
+}
