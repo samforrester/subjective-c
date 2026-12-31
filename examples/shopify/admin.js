@@ -1,3 +1,4 @@
+import { salesHistory, windowEnd } from "./director.js";
 // Server only. Never expose a general GraphQL proxy to Store.
 const version = "2026-04";
 export const variantFields = `id title sku price inventoryQuantity updatedAt
@@ -65,12 +66,12 @@ export function admin(env, transport = fetch) {
       );
     return result.data;
   }
-  async function pages(key, query) {
+  async function pages(key, query, variables = {}) {
     const list = [],
       seen = new Set();
     let after = null;
     for (;;) {
-      const { nodes, pageInfo } = (await graphql(query, { after }))[key];
+      const { nodes, pageInfo } = (await graphql(query, { after, ...variables }))[key];
       for (const node of nodes) {
         if (!node.id || seen.has(node.id) || list.length >= 10000)
           throw Error("Catalog or queue inconsistent or over 10,000 entries. Refresh before continuing.");
@@ -102,6 +103,74 @@ export function admin(env, transport = fetch) {
         `query Catalog($after:String){productVariants(first:75,after:$after){
       nodes{${variantFields}} pageInfo{hasNextPage endCursor}}}`,
       ),
+    async sales(now) {
+      const end = windowEnd(now);
+      const search =
+        "processed_at:>='" +
+        new Date(end - 56 * 86400000).toISOString() +
+        "' processed_at:<'" +
+        new Date(end).toISOString() +
+        "'";
+      const orders = await pages(
+        "orders",
+        `query Sales($after:String,$search:String!){
+        orders(first:4,after:$after,query:$search,sortKey:PROCESSED_AT){
+          nodes{id processedAt test cancelledAt displayFinancialStatus
+            lineItems(first:100){nodes{currentQuantity variant{id}} pageInfo{hasNextPage}}}
+          pageInfo{hasNextPage endCursor}}}`,
+        { search },
+      );
+      return salesHistory(orders, now);
+    },
+    async collection(id) {
+      const { collection } = await graphql(
+        `
+          query Display($id: ID!) {
+            collection(id: $id) {
+              sortOrder
+              products(first: 250, sortKey: COLLECTION_DEFAULT) {
+                pageInfo {
+                  hasNextPage
+                }
+                nodes {
+                  id
+                }
+              }
+            }
+          }
+        `,
+        { id },
+      );
+      if (collection?.sortOrder !== "MANUAL" || collection.products.pageInfo.hasNextPage)
+        throw Error("Use a manually sorted collection of at most 250 products.");
+      return collection.products.nodes.map((p) => p.id);
+    },
+    async arrange(id, moves) {
+      const result = await graphql(
+        `
+          mutation Arrange($id: ID!, $moves: [MoveInput!]!) {
+            collectionReorderProducts(id: $id, moves: $moves) {
+              job {
+                id
+              }
+              userErrors {
+                field
+                message
+              }
+            }
+          }
+        `,
+        { id, moves },
+      );
+      const job = checked(result.collectionReorderProducts).job;
+      if (!job?.id) throw Error("Missing Shopify reorder job.");
+      for (let i = 0; i < 20; i++) {
+        const response = await graphql("query Progress($id:ID!){job(id:$id){done}}", { id: job.id });
+        if (response.job?.done) return;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      throw Error("Reorder job pending. Verify collection in Shopify.");
+    },
     async variant(id) {
       return (await graphql(`query Variant($id:ID!){productVariant(id:$id){${variantFields}}}`, { id }))
         .productVariant;
@@ -246,6 +315,7 @@ export function record(v, index) {
   return {
     index,
     id: v.id,
+    productId: v.product.id,
     handle: v.product.handle,
     name: v.product.title,
     options: v.title === "Default Title" ? "" : v.title,

@@ -1,3 +1,4 @@
+import { supplier } from "./supplier.js";
 import { mkdir, readFile, writeFile, rename, appendFile, unlink, open } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { admin } from "./admin.js";
@@ -47,8 +48,8 @@ if (args[0] === "dispatch") {
   );
 } else {
   const [filename, ...flags] = args;
-  if (!filename || flags.some((f) => !["--apply", "--watch"].includes(f)))
-    throw Error("Usage: npm run shopify -- policy.json [--apply] [--watch]");
+  if (!filename || flags.some((f) => !["--apply", "--watch", "--purchase"].includes(f)))
+    throw Error("Usage: npm run shopify -- policy.json [--apply] [--watch] [--purchase]");
   await mkdir(root, { recursive: true, mode: 0o700 });
   async function cycle() {
     const config = await read(filename);
@@ -68,6 +69,8 @@ if (args[0] === "dispatch") {
       };
       const report = await run({
         api,
+        supplier: process.env.SUPPLIER_URL ? supplier(process.env) : undefined,
+        purchase: flags.includes("--purchase"),
         config,
         apply: flags.includes("--apply"),
         state,
