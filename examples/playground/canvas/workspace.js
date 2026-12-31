@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import { fields, parseSheet, sheetDocument, exportSheet } from "./csv.js";
 import "@subjective-c/runtime/systems.css";
 import { recommendCollection } from "@subjective-c/core";
@@ -176,7 +177,7 @@ function render() {
   sync();
   const name = esc(product.manifest.name);
   root.className = (present ? "present " : "") + (solo ? "solo " : "") + (pan ? "pan" : "");
-  root.innerHTML = `<aside class="left" aria-label="Pages and layers">
+  const markup = `<aside class="left" aria-label="Pages and layers">
  <div class="top"><button data-do="menu" title="Main menu" aria-label="Main menu">${icon("Command", 19)}${icon("ChevronDown", 12)}</button>${tool("brief", "Edit product brief", "FileText")}</div>
  <button class="filename" data-do="brief">${name} ${icon("ChevronDown", 12)}</button><button class="sub local" data-do="files">${problem ? "Save paused" : store?.enabled ? "Saved in browser" : "Save workspace…"}</button>
  <div class="tabs"><button aria-pressed="true" data-do="menu">File</button><button data-do="brief">Source</button>${tool("find", "Find a record", "Search")}</div>
@@ -198,7 +199,8 @@ function render() {
  ${present && automatic ? `<button class="reason" data-do="layout">${esc(explanation)}</button>` : ""}
  <div class="pbar">${tool("exit", standalone ? "Edit in Canvas" : "Back to canvas", "PanelLeft")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown", 12)}</button>
  <button data-do="layout" aria-pressed="${automatic}">Auto</button> ${tool("undo", "Undo change", "Undo2", history.canUndo ? "" : "disabled")}${tool("export", "Download current app", "Download")}</div>
- <dialog aria-labelledby="heading"><div class="top"><strong id="heading"></strong>${tool("close", "Close", "X")}</div><div id="body"></div></dialog>`;
+ <dialog aria-labelledby="heading"><div class="top"><strong id="heading"></strong>${tool("close", "Close", "X")}</div><div id="dialog-body"></div></dialog>`;
+  root.replaceChildren(DOMPurify.sanitize(markup, { RETURN_DOM_FRAGMENT: true }));
   $("#mode").value = view.mode;
   $("#order").value = view.order;
   $("#system").onchange = (e) => choose(+e.target.value);
@@ -235,7 +237,7 @@ function change(next) {
 }
 function pop(title, body) {
   $("#heading").textContent = title;
-  $("#body").innerHTML = body;
+  $("#dialog-body").innerHTML = body;
   $("dialog").showModal();
 }
 function edit(id) {

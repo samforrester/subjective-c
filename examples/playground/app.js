@@ -1,3 +1,4 @@
+import DOMPurify from "/purify.js";
 import { planJourney, validateJourney, createViewMemory } from "/packages/core/src/index.js";
 import { buildProduct, briefs, views, parseGoal } from "./product.js";
 
@@ -11,7 +12,7 @@ const escape = (value) =>
 const dialog = $("dialog");
 function show(title, markup) {
   $("#heading").textContent = title;
-  $("#body").innerHTML = markup;
+  $("#body").replaceChildren(DOMPurify.sanitize(markup, { RETURN_DOM_FRAGMENT: true }));
   dialog.showModal();
 }
 $("#close").onclick = () => dialog.close();
@@ -86,10 +87,10 @@ function compile(value) {
   $("#error").textContent = "";
   $("textarea").value = value;
   $("textarea").rows = value.includes("\n## Records") ? 6 : 2;
-  $("#views").innerHTML = product.panels
+  const panels = product.panels
     .map(({ view, variant }, index) => {
       state[view.id] = { query: "", saved: false, sort: false };
-      return `<section class="panel" id="${view.id}" aria-label="${view.label}">
+      return `<section class="panel" data-panel="${view.id}" aria-label="${view.label}">
       <div class="who"><span class="symbol" aria-hidden="true">${["✳", "◐", "⌘"][index]}</span>
       <div><h2>${view.label}</h2><small>${variant.context.device} · ${variant.composition.collection}</small></div>
       <button class="use">Use view</button></div>
@@ -110,6 +111,8 @@ function compile(value) {
     </section>`;
     })
     .join("");
+  $("#views").replaceChildren(DOMPurify.sanitize(panels, { RETURN_DOM_FRAGMENT: true }));
+  for (const panel of document.querySelectorAll("#views [data-panel]")) panel.id = panel.dataset.panel;
   for (const { view, variant } of product.panels) {
     const panel = $("#" + view.id);
     panel.querySelector(".use").onclick = () => {

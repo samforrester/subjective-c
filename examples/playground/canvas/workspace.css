@@ -485,7 +485,7 @@ dialog::backdrop {
 dialog .top {
   border-bottom: 1px solid var(--line);
 }
-#body {
+#dialog-body {
   padding: 16px;
 }
 form,

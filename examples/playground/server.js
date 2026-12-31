@@ -71,7 +71,7 @@ export function playground({ propose } = {}) {
     }
     if (request.method !== "GET") return send(405, null);
     if (path === "api/settings") return send(200, { remote: Boolean(propose) });
-    const file = files.has(path)
+    const file = path === "purify.js" ? "../../node_modules/dompurify/dist/purify.es.mjs" : files.has(path)
       ? path
       : /^packages\/core\/src\/[a-z]+\.js$/.test(path)
         ? "../../" + path
