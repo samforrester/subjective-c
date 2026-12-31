@@ -2,6 +2,8 @@
 
 Connect a single USD store to Subjective C. The local Store page reads the active catalog. A separate Node process reads a merchant policy and warehouse events, computes actions, writes to Shopify when enabled and records confirmations. It runs deterministic rules without sending store data to a language model.
 
+For sales-based buying plans, live collection ordering, optional supplier orders and the Shopify theme section, see [Forecasting, merchandising and purchasing](COMMERCE.md).
+
 ## Connect a store
 
 1. Install an app on a development shop first. Set the scopes below in the Shopify Dev Dashboard and install the updated version. The store must allow access to product costs for margin calculations.
@@ -47,7 +49,7 @@ Each cycle reloads the policy and queues, checks shop identity and prepares an o
 
 - **Pricing** applies to active products tagged exactly `sc:manage`. It changes the base variant price. It leaves market overrides and compare-at fields alone. Above the target, the operator discounts from the saved original price while respecting the configured gross margin percentage. At or below target it restores that original price. Missing cost or stock prevents a new markdown. Merchant edits are flagged. Shopify price mutations have no atomic price comparison, so avoid simultaneous editors.
 - **Undo a campaign** by keeping the tag and pricing enabled, setting discount to zero and running until restores finish. Removing the tag or disabling pricing stops management without restoring prices. Preserve the state file to avoid applying a second discount to an already discounted price.
-- **Replenishment** uses aggregate tracked quantities and unit costs for active products. The operator allocates the budget in cents per plan, starting with the lowest stock. Exported suggestions do not account for outstanding purchase orders. The operator does not send orders to suppliers or spend money.
+- **Replenishment** uses aggregate tracked quantities and unit costs for active products. The operator allocates the budget in cents per plan, starting with the lowest stock. Outstanding lines in the local purchase ledger reduce future needs. Supplier ordering requires the separate purchasing configuration and explicit purchase flag.
 - **Orders** records payment, fulfillment and risk exceptions for review. Dispatch requires a paid, open, non-test order with an ACCEPT recommendation and an eligible fulfillment order. Incomplete risk data stays in review.
 
 ## Connect warehouse events

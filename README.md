@@ -10,6 +10,8 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ## Store
 
+[Forecast demand and personalize a Shopify storefront](docs/COMMERCE.md). Open **Forecast** in Store to model a buying budget with eight weeks of demo sales. Change the objective or lead time and download the resulting order plan. The operator also supports manual collection ranking and an optional supplier gateway.
+
 [Connect Shopify and run the operator](docs/SHOPIFY.md) to sync an active USD catalog, automate tagged pricing and restoration, allocate a buying budget, review orders, and post warehouse-confirmed shipments and receipts. Run a dry cycle with `npm run shopify -- shopify.local.json`. Live writes require the corresponding policy settings and `--apply`.
 
 Run `npm ci` and `npm run playground`, then visit [Store](http://127.0.0.1:4321/store). Try a sale on the demo catalog or bring a Shopify product CSV. Set a margin floor, protect low stock, allocate a buying budget and put products in the preview bag. The three views share one scenario. **Remember my views** optionally opens your most frequent view on future visits.
