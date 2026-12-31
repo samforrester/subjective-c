@@ -8,6 +8,12 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ![Orbit running as a command-center interpretation with the Subjective C inspector open](docs/assets/orbit-preview.png)
 
+## Compare three live interfaces
+
+Run `npm ci` and `npm run playground` to compile a product brief into a guided grid, a mobile list and an expert table. Try `expert then search "brand"` in the assistant. Approve the two steps and see the table change. [The playground guide](examples/playground/README.md) covers your own data, opt-in memory and the optional model connection.
+
+![Three live interpretations sharing the same project data](docs/assets/playground.png)
+
 ## Try a changing goal
 
 In the Same SF demo, choose **Hike then dinner then dancing**. Preview the stops, switch between views, and undo a change. Press **/** to find any of the 22 places from any step. The [journey guide](docs/JOURNEYS.md) covers local planning, the optional Vercel AI SDK adapter and the research behind the design.
