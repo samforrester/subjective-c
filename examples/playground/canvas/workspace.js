@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { fields, parseSheet, sheetDocument, exportSheet } from "./csv.js";
 import "@subjective-c/runtime/systems.css";
-import { recommendCollection } from "@subjective-c/core";
+import { createViewMemory, recommendCollection } from "@subjective-c/core";
 import { decodeWorkspace, encodeWorkspace, localWorkspace, maxBytes, maxPages } from "./project.js";
 import "./workspace.css";
 import { systems, templates, historyFor, documentFor, selectRows, updateRow } from "./model.js";
@@ -102,7 +102,23 @@ const rows = () => selectRows(history.doc.rows, view);
 let automatic = initial?.automatic === true;
 let task = initial?.task || "browse";
 let explanation = "";
+function layoutMemory(goal, operation) {
+  if (standalone || location.protocol === "file:") return null;
+  try {
+    const memory = createViewMemory(localStorage, "subjective-c:layout:v1:" + goal, systems.map(s => s.id));
+    operation?.(memory);
+    return memory.snapshot();
+  } catch {
+    return null;
+  }
+}
 function recommend(goal = task) {
+  const saved = layoutMemory(goal);
+  if (saved?.preferred && innerWidth >= 740) {
+    const index = systems.findIndex(s => s.id === saved.preferred);
+    return { index, reason: systems[index].title + " is your most frequent choice for this task. " +
+      saved.counts[saved.preferred] + " of " + Object.values(saved.counts).reduce((a,b)=>a+b,0) + " choices." };
+  }
   const records = rows();
   const current = product.panels.find((panel) => panel.view.id === systems[selected].id).plan.slots.collection
     .variant;
@@ -126,6 +142,7 @@ function layoutOptions() {
  <option value="find">Find a record</option></select></label>
  <strong id="suggested"></strong><p id="why"></p>
  <button class="share" data-do="auto">Adapt to this task and window</button>
+ <div id="learn"></div>
  <p>Or keep a specific layout</p>
  ${systems.map((s, i) => `<button class="wide" data-do="lock:${i}">${s.name} / ${s.title}</button>`).join("")}
  </div>`,
@@ -133,6 +150,18 @@ function layoutOptions() {
   const intent = $("#intent");
   intent.value = task;
   intent.onchange = () => {
+    const saved = layoutMemory(intent.value);
+    const learn = $("#learn");
+    learn.hidden = !saved;
+    if(saved) {
+      learn.innerHTML = `<button class="wide" id="consent-layout">${saved.enabled ? "Forget choices for this task" : "Remember layouts for this task"}</button>
+        <p>${saved.enabled ? systems.map(s => s.name + " " + (saved.counts[s.id] || 0)).join(" · ") : "Optional, on this browser."} Auto uses your last ten explicit layout choices at widths of 740 px or more.</p>`;
+      $("#consent-layout").onclick = () => {
+        const result = layoutMemory(intent.value, m => saved.enabled ? m.forget() : m.enable());
+        if (!result) learn.textContent = "Browser memory unavailable.";
+        else { intent.onchange(); $("#consent-layout")?.focus(); }
+      };
+    }
     const choice = recommend(intent.value);
     $("#suggested").textContent =
       "Recommended · " + systems[choice.index].name + " / " + systems[choice.index].title;
@@ -444,6 +473,8 @@ function command(action) {
       automatic = true;
       return command("play");
     case "lock":
+      task = $("#intent").value;
+      if (innerWidth >= 740) layoutMemory(task, m => m.choose(systems[+arg].id));
       automatic = false;
       selected = +arg;
       return command("play");

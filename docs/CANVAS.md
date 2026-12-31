@@ -30,6 +30,8 @@ Run `npm run build:canvas` and open `dist/canvas/Adaptive-Inventory.html` in a b
 
 In the editor, start from **Adaptive layout…**. The recommendation uses your chosen task, available width, record count and photo coverage. The presentation shows its reason. Choose a specific layout to stop automatic switching. Export from the adaptive presentation to carry that behavior into the downloaded app.
 
+In the hosted editor, choose **Remember layouts for this task** before picking a specific layout. At widths of 740 px or more, Auto favors your most frequent pick from the last ten explicit choices for that task. Ties use the newest choice. Open the same task and choose **Forget choices for this task** to clear it. Preference history stays in the browser and is excluded from downloads.
+
 ## Keep your work
 
 Open **File → Workspace files** or press **Cmd/Ctrl+S**.
