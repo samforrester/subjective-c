@@ -54,3 +54,27 @@ export function buildProduct(source) {
   const items = names.map((name, id) => ({ name, id, saved: !supplied && (id === 1 || id === 3) }));
   return { manifest, panels, catalog, items, supported, unsupported: manifest.capabilities.filter(c => !supported.includes(c) && c.kind !== "browse") };
 }
+
+// Quoted values belong to the user. Keep them client-side even for model
+// proposals, and bind them only to the matching action in the same position.
+export function parseGoal(input) {
+  const values = [];
+  const request = input.replace(/["“]([^"”\n]{1,80})["”]/g, (match, text, offset) => {
+    values.push({ text: text.trim(), offset });
+    return " ".repeat(match.length);
+  });
+  if (/["“”]/.test(request)) throw new Error("Use paired quotes around 1–80 characters.");
+  const clauses = request.split(/\b(?:then|followed by|after that)\b|→/i);
+  let start = 0;
+  const args = clauses.map(clause => {
+    start = request.indexOf(clause, start);
+    const here = values.filter(v => v.offset >= start && v.offset < start + clause.length);
+    start += clause.length;
+    if (!here.length) return null;
+    const search = /\b(search|find|locate)\b/i.test(clause);
+    const create = /\b(add|new|create)\b/i.test(clause);
+    if (search === create || here.length > 1 || !here[0].text) throw new Error("Use one quoted value per search or create step.");
+    return { kind: search ? "search" : "create", text: here[0].text };
+  });
+  return { request: request.trim(), args };
+}

@@ -1,5 +1,5 @@
 import { planJourney, validateJourney, createViewMemory } from "/packages/core/src/index.js";
-import { buildProduct, briefs, views } from "./product.js";
+import { buildProduct, briefs, views, parseGoal } from "./product.js";
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -117,11 +117,20 @@ function records(id) {
   });
 }
 function redraw() { views.forEach(view => records(view.id)); }
-function perform(id, kind) {
+function perform(id, kind, value) {
   const panel = $("#" + id);
-  if (kind === "search") return panel.querySelector("input").focus();
+  if (kind === "search") {
+    const input = panel.querySelector("input");
+    if (value) {
+      input.value = value;
+      input.oninput();
+    }
+    input.focus();
+    return;
+  }
   if (kind === "create") {
     show(product.supported.find(c => c.kind === kind).label, '<form id="add"><input required autofocus aria-label="Name" maxlength="80" placeholder="Name"><button class="dark">Create</button></form>');
+    $("#add input").value = value || "";
     $("#add").onsubmit = event => {
       event.preventDefault();
       const name = $("#add input").value.trim();
@@ -148,6 +157,11 @@ $("#records").onclick = () => {
   editor.rows = 9;
   editor.focus();
   editor.scrollTop = editor.scrollHeight;
+};
+$("#solo").onclick = () => {
+  const solo = $("#views").classList.toggle("solo");
+  $("#solo").textContent = solo ? "Compare all" : "My view";
+  $("#solo").setAttribute("aria-pressed", solo);
 };
 $("#compile").onsubmit = event => { event.preventDefault(); compile($("textarea").value); };
 briefs.forEach((brief, i) => {
@@ -181,29 +195,34 @@ $("#ask").onsubmit = async event => {
   const controller = pending = new AbortController();
   output.textContent = "Planning…";
   try {
+    const { request, args } = parseGoal(goal.value);
     let raw;
     if (remote.checked) {
       const response = await fetch("/api/propose", {
         method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: product.manifest.source.text, goal: goal.value })
+        body: JSON.stringify({ source: product.manifest.source.text, goal: request })
       });
       if (!response.ok) throw new Error();
       raw = await response.json();
-    } else raw = planJourney(goal.value, product.catalog);
+    } else raw = planJourney(request, product.catalog);
     if (controller.signal.aborted) return;
     if (!raw) {
       output.textContent = "No clear match. Separate steps with “then”. Available: " + product.catalog.intents.map(i => i.label).join(", ");
       return;
     }
     sequence = validateJourney(raw, product.catalog).steps;
-    output.innerHTML = sequence.map((id, i) => `<button data-step="${i}" ${i ? "disabled" : ""}>${i + 1}. ${escape(product.catalog.intents.find(entry => entry.id === id).label)}</button>`).join("") + '<button id="dismiss">Dismiss</button>';
+    if (args.some((arg,i) => arg && (sequence.length !== args.length ||
+        !product.supported.some(c => c.id === sequence[i] && c.kind === arg.kind)))) {
+      throw new Error("Mismatched argument");
+    }
+    output.innerHTML = sequence.map((id, i) => `<button data-step="${i}" ${i ? "disabled" : ""}>${i + 1}. ${escape(product.catalog.intents.find(entry => entry.id === id).label)}${args[i] ? " “" + escape(args[i].text) + "”" : ""}</button>`).join("") + '<button id="dismiss">Dismiss</button>';
     $("#dismiss").onclick = resetSuggestion;
     output.querySelectorAll("[data-step]").forEach((button, index) => button.onclick = () => {
       const id = sequence[index];
       const action = product.supported.find(c => c.id === id);
       if (action) {
-        perform(active, action.kind);
+        perform(active, action.kind, args[index]?.text);
         if (action.kind === "sort" || action.kind === "filter") {
           $("#" + active + " [data-action=" + action.kind + "]").focus();
         }
@@ -216,7 +235,8 @@ $("#ask").onsubmit = async event => {
       button.textContent += " ✓";
       button.nextElementSibling.disabled = false;
     });
-  } catch {
+  } catch (error) {
+    if (!controller.signal.aborted && error.message.startsWith("Use ")) { output.textContent = error.message; return; }
     if (!controller.signal.aborted) output.textContent = "Could not validate a plan. Try local mode or a different goal.";
   }
 };

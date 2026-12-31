@@ -52,7 +52,8 @@ export function playground({ propose } = {}) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const model = process.env.SUBJECTIVE_MODEL;
+  const preview = process.argv.includes("--preview");
+  const model = !preview && process.env.SUBJECTIVE_MODEL;
   let propose;
   if (model) {
     if (!process.env.AI_GATEWAY_API_KEY) throw new Error("Set AI_GATEWAY_API_KEY or unset SUBJECTIVE_MODEL to run locally.");
@@ -60,7 +61,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     propose = options => proposeJourney({ ...options, model });
   }
   const server = playground({ propose });
-  server.listen(Number(process.env.PORT ?? 4321), "127.0.0.1", () => {
+  server.listen(preview ? 3000 : Number(process.env.PORT ?? 4321), preview ? "0.0.0.0" : "127.0.0.1", () => {
     console.log("Subjective C playground • http://127.0.0.1:" + server.address().port);
   });
 }

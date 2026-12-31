@@ -14,11 +14,11 @@
 <form id="compile"><textarea aria-label="Product brief" maxlength="4096" rows="2" required></textarea><button type="button" id="records">Edit records</button><button class="primary">Compile　↗</button></form>
 <div id="error" role="alert"></div>
 <section class="agent" aria-label="View assistant">
-<form id="ask"><label for="goal">✦　Assistant</label><input id="goal" placeholder="Try “mobile then search”" required maxlength="1024"><button type="button" id="example">Use example</button><button class="dark">Plan →</button></form>
+<form id="ask"><label for="goal">✦　Assistant</label><input id="goal" placeholder="Try expert then search “brand”" required maxlength="1024"><button type="button" id="example">Use example</button><button class="dark">Plan →</button></form>
 <label id="remote" hidden><input type="checkbox"> Use the remote model for this goal. Sends your goal and public action names to the provider.</label>
 <div id="suggestions" aria-live="polite"></div>
 </section>
-<div class="line"><span class="kicker">02　/　LIVE VIEWS</span><span id="shared"></span></div>
+<div class="line"><span class="kicker">02　/　LIVE VIEWS</span><span id="shared"></span><button id="solo" aria-pressed="false">My view</button></div>
 <div id="views"></div>
 <p id="status" role="status"></p>
 </main>

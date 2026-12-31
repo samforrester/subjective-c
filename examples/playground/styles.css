@@ -99,3 +99,9 @@ textarea{min-height:112px}
 .tools button[data-action=create]:hover{background:#45463e}
 #records{white-space:nowrap}
 @media(max-width:660px){#records,#compile button{flex:1;padding:13px 8px}}
+#shared{margin-left:auto}
+#views.solo{display:block;max-width:850px;margin:auto}
+#views.solo .panel:not(.active){display:none}
+#views.solo .records{max-height:none}
+#views.solo .grid .art{height:140px}
+@media(max-width:660px){.line{flex-wrap:wrap}#shared{order:3;max-width:none;margin-left:0;text-align:left;width:100%}}
