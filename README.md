@@ -8,6 +8,16 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ![Orbit running as a command-center interpretation with the Subjective C inspector open](docs/assets/orbit-preview.png)
 
+## Store
+
+Run `npm ci` and `npm run playground`, then visit [Store](http://127.0.0.1:4321/store). Try a sale on the demo catalog or bring a Shopify product CSV. Set a margin floor, protect low stock, allocate a buying budget and put products in the preview bag. The three views share one scenario. **Remember my views** optionally opens your most frequent view on future visits.
+
+- **Pricing** exports the original product columns and rows with adjusted variant prices. Use a trusted source file. Original cells, including spreadsheet formulas, carry through. Check compare-at pricing and any market-specific price fields separately. Search filters the display only.
+- **Replenish** exports a proposed order. Set a target above zero. A budget limits spending to known costs, allocating one unit per eligible variant each round, lowest stock first. Blank stock is excluded. The quantity column represents one inventory pool.
+- **Storefront** previews prices and a local bag. Demo images are bundled. Imported products use initials. No checkout, inventory writes or Shopify credentials are involved.
+
+Use a comma-separated Shopify export with Handle, Title and Variant Price. Include Cost per item and Variant Inventory Qty for margin and stock planning. The simulator assumes USD, supports up to 10,000 priced variants and 16 MB, and runs locally. Reloading clears the catalog and scenario. Run `npm run build:canvas` to use `dist/canvas/Store.html` offline.
+
 ## Canvas
 
 [Open the Canvas guide](docs/CANVAS.md) to edit one collection through an Apple-style grouped list, Figma SDS cards and a Geist table. Run `npm ci`, then `npm run playground` and visit `/canvas`. Import a CSV, then choose **Adaptive layout…** to switch views by task and screen width. Choose **Export** for a working offline HTML file.

@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
+import { playground } from "../examples/playground/server.js";
+import { catalog, plan, allocate, prices } from "../examples/playground/store/catalog.js";
+
+const text =
+  'Handle,Title,Variant SKU,Option1 Value,Variant Price,Cost per item,Variant Inventory Qty,Image Src\r\ncoat,"Coat, wool",C1,Red,100,60,1,\r\ncoat,,C2,Blue,200,70,8,\r\ncoat,,,,,,,photo\r\nshirt,Shirt,S1,,10,,0,';
+const input = catalog(text);
+assert.equal(input.rows.length, 3);
+assert.equal(input.rows[1].name, "Coat, wool");
+const proposed = plan(input.rows, { discount: 50, margin: 30, target: 10 });
+assert.deepEqual(
+  proposed.map((r) => r.next),
+  [8572, 10000, 1000],
+);
+assert.deepEqual(
+  allocate(proposed, 13000).map((r) => r.order),
+  [1, 1, 0],
+);
+assert.equal(prices(input, proposed), text.replace(",100,", ",85.72,").replace(",200,", ",100.00,"));
+assert.throws(() => catalog("Handle,Title,Variant Price\na,b,no"));
+for (let budget = 0; budget < 100000; budget += 521) {
+  const rows = allocate(proposed, budget);
+  assert.ok(rows.reduce((v, r) => v + r.order * r.cost, 0) <= budget);
+  assert.ok(rows.every((r, i) => r.order <= proposed[i].order));
+}
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= fileURLToPath(new URL("../.cache/ms-playwright", import.meta.url));
+const { chromium } = await import("@playwright/test");
+const server = playground().listen(0, "127.0.0.1");
+await once(server, "listening");
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 120)));
+  const view = (m) => page.click('[data-mode="' + m + '"]');
+  const download = async () => {
+    const pending = page.waitForEvent("download");
+    await page.click("#export");
+    return readFile(await (await pending).path(), "utf8");
+  };
+  await page.goto("http://127.0.0.1:" + server.address().port + "/store");
+  await page.waitForSelector("tbody tr");
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.click("#remember");
+  await view("Storefront");
+  await page.reload();
+  await page.waitForSelector(".cards img");
+  assert.match(await page.innerText("#memory"), /Starts in Storefront/);
+  await page.click("#remember");
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.context().setOffline(true);
+  await page.goto(new URL("../dist/canvas/Store.html", import.meta.url).href);
+  await page.setInputFiles("#upload", {
+    name: "variants.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(text),
+  });
+  await page.waitForSelector("text=Loaded variants.csv.", { state: "visible" });
+  const range = (id, n) =>
+    page.locator("#set-" + id).evaluate((el, n) => {
+      el.value = n;
+      el.dispatchEvent(new Event("input"));
+    }, n);
+  await range("discount", 50);
+  await range("margin", 30);
+  assert.equal(await download(), prices(input, proposed));
+  await range("target", 5);
+  await page.check("#surplus");
+  assert.equal(await download(), text.replace(",200,", ",100.00,"));
+  await view("Replenish");
+  await page.fill("#budget", "125");
+  assert.match(await download(), /C1,"Coat, wool",Red,1,2,60.00/);
+  await view("Storefront");
+  await page.click("[data-add='1']");
+  assert.match(await page.innerText("#basket"), /100.00/);
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const mode of ["Storefront", "Replenish", "Pricing"]) {
+    await view(mode);
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), mode);
+  }
+  assert.deepEqual(errors, []);
+  console.log("✓ Store memory, variant round trip, pricing, budget, cart and offline phone layout");
+} finally {
+  await browser.close();
+  server.close();
+}

@@ -18,7 +18,7 @@
     "test:semantics": "node scripts/check-reachability.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "browser:install": "node scripts/install-browser.mjs",
-    "test:browser": "node tests/browser-smoke.mjs && node tests/playground.mjs && node tests/canvas.mjs && npm run build:canvas && node tests/offline-canvas.mjs",
+    "test:browser": "node tests/browser-smoke.mjs && node tests/playground.mjs && node tests/canvas.mjs && npm run build:canvas && node tests/offline-canvas.mjs && node tests/store.mjs",
     "demo:record": "node scripts/record-x-demo.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "verify:release": "node scripts/verify-release.mjs",

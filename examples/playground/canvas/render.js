@@ -30,7 +30,7 @@ import shoes from "./photos/1542291026-7eec264c27ff.jpg";
 import watch from "./photos/1523275335684-37898b6baf30.jpg";
 import camera from "./photos/1516035069371-29a1b244cc32.jpg";
 import sneakers from "./photos/1491553895911-0055eca6402d.jpg";
-const photos = [headphones, instant, shoes, watch, camera, sneakers];
+export const photos = [headphones, instant, shoes, watch, camera, sneakers];
 const icons = {
   ArrowUpDown,
   Star,

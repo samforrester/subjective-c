@@ -3,10 +3,10 @@ import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
-export async function canvasHTML() {
+export async function canvasHTML(store = false) {
   const { outputFiles } = await build({
     absWorkingDir: here,
-    entryPoints: ["workspace.js"],
+    entryPoints: [store ? "../store/store.js" : "workspace.js"],
     bundle: true,
     write: false,
     target: "es2022",
@@ -29,5 +29,5 @@ export async function canvasHTML() {
       "../../../node_modules/lucide/LICENSE",
     ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
   );
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Subjective C · Canvas</title><style>${output(".css")}</style></head><body><div id="root"></div><script id="licenses" type="text/plain">${licenses.join("\n")}</script><script id="bundle">${output(".js")}</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Subjective C · ${store ? "Store" : "Canvas"}</title><style>${output(".css")}</style></head><body><div id="root"></div><script id="licenses" type="text/plain">${licenses.join("\n")}</script><script id="bundle">${output(".js")}</script></body></html>`;
 }

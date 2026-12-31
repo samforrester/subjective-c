@@ -20,9 +20,9 @@ export function playground({ propose } = {}) {
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     const path = request.url.split("?")[0].slice(1) || "index.html";
-    if (path === "canvas" && request.method === "GET") {
+    if ((path === "canvas" || path === "store") && request.method === "GET") {
       try {
-        const html = await canvasHTML();
+        const html = await canvasHTML(path === "store");
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Content-Security-Policy":
@@ -71,11 +71,14 @@ export function playground({ propose } = {}) {
     }
     if (request.method !== "GET") return send(405, null);
     if (path === "api/settings") return send(200, { remote: Boolean(propose) });
-    const file = path === "purify.js" ? "../../node_modules/dompurify/dist/purify.es.mjs" : files.has(path)
-      ? path
-      : /^packages\/core\/src\/[a-z]+\.js$/.test(path)
-        ? "../../" + path
-        : null;
+    const file =
+      path === "purify.js"
+        ? "../../node_modules/dompurify/dist/purify.es.mjs"
+        : files.has(path)
+          ? path
+          : /^packages\/core\/src\/[a-z]+\.js$/.test(path)
+            ? "../../" + path
+            : null;
     if (!file) return send(404, null);
     try {
       const content = await readFile(new URL(file, import.meta.url));

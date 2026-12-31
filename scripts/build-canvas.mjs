@@ -17,6 +17,7 @@ const example = html.replace(
   () => `<div id="root"></div><script id="snapshot" type="application/json">${data}</script>`,
 );
 await mkdir(dist, { recursive: true });
+await writeFile(new URL("Store.html", dist), await canvasHTML(true));
 await writeFile(new URL("Subjective-C.html", dist), html);
 await writeFile(new URL("Adaptive-Inventory.html", dist), example);
 console.log("✓ Offline editor and adaptive example written to dist/canvas/");
