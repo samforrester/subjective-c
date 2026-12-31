@@ -1,4 +1,6 @@
 import "@subjective-c/runtime/systems.css";
+import { recommendCollection } from "@subjective-c/core";
+import { decodeWorkspace, encodeWorkspace, localWorkspace, maxBytes, maxPages } from "./project.js";
 import "./workspace.css";
 import { systems, templates, historyFor, documentFor, selectRows, updateRow } from "./model.js";
 import { surface, collection, icon, tool, esc } from "./render.js";
@@ -38,6 +40,40 @@ const pages = templates.map((source) =>
   source === history.doc.source ? history : historyFor(documentFor(source)),
 );
 if (!pages.includes(history)) pages.push(history);
+let store,
+  problem = "",
+  restored;
+if (!standalone && location.protocol !== "file:") {
+  try {
+    store = localWorkspace(localStorage);
+    restored = store.read();
+    if (restored) {
+      pages.splice(0, pages.length, ...restored.pages.map(historyFor));
+      if (initial) {
+        if (pages.length < maxPages) pages.push(history);
+        else problem = "Workspace full. Download your working copy before reloading.";
+      } else history = pages[restored.active];
+    }
+  } catch {
+    problem = "Browser storage unavailable or unreadable. Download your workspace to keep changes.";
+  }
+}
+function snapshot() {
+  return encodeWorkspace(
+    pages.map((p) => p.doc),
+    pages.indexOf(history),
+    selected,
+  );
+}
+function sync() {
+  if (store?.enabled && !problem) {
+    try {
+      store.write(snapshot());
+    } catch (error) {
+      problem = error.message;
+    }
+  }
+}
 function pageButtons() {
   return pages
     .map((page, i) => {
@@ -48,7 +84,7 @@ function pageButtons() {
 }
 const view = { mode: "all", order: "original", query: "", ...initial?.view };
 const narrow = matchMedia("(max-width: 800px)");
-let selected = initial?.selected ?? (narrow.matches ? 0 : 1),
+let selected = initial?.selected ?? restored?.selected ?? (narrow.matches ? 0 : 1),
   solo = standalone || narrow.matches,
   present = standalone,
   pan = false;
@@ -57,6 +93,47 @@ let zoom = 1,
   product,
   drag;
 const rows = () => selectRows(history.doc.rows, view);
+let automatic = initial?.automatic === true;
+let task = initial?.task || "browse";
+let explanation = "";
+function recommend(goal = task) {
+  const records = rows();
+  const current = product.panels.find((panel) => panel.view.id === systems[selected].id).plan.slots.collection
+    .variant;
+  const decision = recommendCollection({
+    width: innerWidth,
+    count: records.length,
+    images: records.filter((row) => row.photo >= 0).length,
+    task: goal,
+    current,
+  });
+  const panel = product.panels.find((p) => p.plan.slots.collection.variant === decision.form);
+  return { index: systems.findIndex((s) => s.id === panel.view.id), reason: decision.reason };
+}
+function layoutOptions() {
+  pop(
+    "Presentation",
+    `<div class="file-tools">
+ <label>Task<select id="intent">
+ <option value="browse">Browse</option>
+ <option value="compare">Compare values</option>
+ <option value="find">Find a record</option></select></label>
+ <strong id="suggested"></strong><p id="why"></p>
+ <button class="share" data-do="auto">Adapt to this task and window</button>
+ <p>Or keep a specific layout</p>
+ ${systems.map((s, i) => `<button class="wide" data-do="lock:${i}">${s.name} / ${s.title}</button>`).join("")}
+ </div>`,
+  );
+  const intent = $("#intent");
+  intent.value = task;
+  intent.onchange = () => {
+    const choice = recommend(intent.value);
+    $("#suggested").textContent =
+      "Recommended · " + systems[choice.index].name + " / " + systems[choice.index].title;
+    $("#why").textContent = choice.reason;
+  };
+  intent.onchange();
+}
 const root = $("#root");
 const offline = location.protocol === "file:";
 const activeSystem = () => systems[selected];
@@ -81,21 +158,28 @@ function inspector() {
  <button class="wide" data-do="brief">${icon("FileText")} Edit brief</button></div>
  <div class="section"><strong>Inspect</strong><dl><dt>System</dt><dd>${sys.name}</dd><dt>Context</dt><dd>${variant.context.experience}</dd><dt>Collection</dt><dd>${plan.slots.collection.variant}</dd><dt>Actions</dt><dd>${plan.reachableCapabilities.length}</dd></dl>
  <button class="wide" data-do="code">${icon("CodeXml")} View plan</button></div>
+ <div class="section"><strong>Prototype</strong><button class="wide" data-do="layout">${icon("LayoutGrid")} Adaptive layout…</button></div>
  <div class="section"><strong>Export</strong><button data-do="export" class="wide">${icon("Download")} Download app</button></div>`;
 }
 function render() {
   product = buildProduct(history.doc.source);
+  if (present && automatic) {
+    const decision = recommend();
+    selected = decision.index;
+    explanation = decision.reason;
+  }
+  sync();
   const name = esc(product.manifest.name);
   root.className = (present ? "present " : "") + (solo ? "solo " : "") + (pan ? "pan" : "");
   root.innerHTML = `<aside class="left" aria-label="Pages and layers">
  <div class="top"><button data-do="menu" title="Main menu" aria-label="Main menu">${icon("Command", 19)}${icon("ChevronDown", 12)}</button>${tool("brief", "Edit product brief", "FileText")}</div>
- <button class="filename" data-do="brief">${name} ${icon("ChevronDown", 12)}</button><div class="sub">Subjective C</div>
+ <button class="filename" data-do="brief">${name} ${icon("ChevronDown", 12)}</button><button class="sub local" data-do="files">${problem ? "Save paused" : store?.enabled ? "Saved in browser" : "Save workspace…"}</button>
  <div class="tabs"><button aria-pressed="true" data-do="menu">File</button><button data-do="brief">Source</button>${tool("find", "Find a record", "Search")}</div>
  <div class="pages"><div class="top"><strong>Pages</strong>${tool("add-page", "New from brief", "Plus")}</div>
  ${pageButtons()}</div>
  <div class="top"><strong>Layers</strong>${tool("solo", "Toggle frame isolation", "Layers")}</div>
  ${systems.map(layer).join("")}</aside>
- <main><h1 class="sr-only">${name} · Subjective C</h1><div id="plane">${systems.map((sys, i) => (solo && i !== selected ? "" : frame(sys, i))).join("")}</div>
+ <main>${problem ? `<button class="warning" data-do="files">${esc(problem)}</button>` : ""}<h1 class="sr-only">${name} · Subjective C</h1><div id="plane">${systems.map((sys, i) => (solo && i !== selected ? "" : frame(sys, i))).join("")}</div>
  <div id="mobile">${tool("menu", "Workspace menu", "Menu")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown", 12)}</button>${tool("brief", "Product brief", "FileText")}${tool("export", "Download HTML", "Download")}</div>
  <div class="dock" role="toolbar" aria-label="Canvas">
  ${tool("select", "Select (V)", "MousePointer2", `aria-pressed="${!pan}"`)}
@@ -106,8 +190,9 @@ function render() {
  <aside class="right" aria-label="Design properties"><div class="top"><span class="avatar">SC</span>${tool("play", "Present selected frame", "Play")}<button class="share" data-do="export">Export</button></div>
  <div class="tabs"><button aria-pressed="true" data-do="fit">Design</button><button data-do="play">Prototype</button><button data-do="fit" id="pct"></button></div>
  ${inspector()}</aside>
- <div class="pbar">${standalone ? "" : tool("exit", "Back to canvas", "PanelLeft")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown", 12)}</button>
- ${tool("undo", "Undo change", "Undo2", history.canUndo ? "" : "disabled")}${tool("export", "Download current app", "Download")}</div>
+ ${present && automatic ? `<button class="reason" data-do="layout">${esc(explanation)}</button>` : ""}
+ <div class="pbar">${tool("exit", standalone ? "Edit in Canvas" : "Back to canvas", "PanelLeft")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown", 12)}</button>
+ <button data-do="layout" aria-pressed="${automatic}">Auto</button> ${tool("undo", "Undo change", "Undo2", history.canUndo ? "" : "disabled")}${tool("export", "Download current app", "Download")}</div>
  <dialog aria-labelledby="heading"><div class="top"><strong id="heading"></strong>${tool("close", "Close", "X")}</div><div id="body"></div></dialog>`;
   $("#mode").value = view.mode;
   $("#order").value = view.order;
@@ -175,9 +260,11 @@ function edit(id) {
     }
   };
 }
-function compile(source, create) {
+function compile(source, create, keep) {
   const next = documentFor(source);
+  if (keep) next.rows = history.doc.rows;
   if (create) {
+    if (pages.length >= maxPages) throw new Error("This workspace is full.");
     history = historyFor(next);
     pages.push(history);
   } else history.commit(next);
@@ -188,19 +275,22 @@ function compile(source, create) {
 function brief(create = false) {
   pop(
     "Product brief",
-    `<form id="compile"><label>Source<textarea rows="12" maxlength="4096" required>${create ? "# Untitled\nCreate, search, filter and sort tasks." : esc(history.doc.source)}</textarea></label><p>Compiling replaces the current records with this source. Undo restores your edits.</p><p id="error" role="alert"></p><button class="share">Compile</button></form>`,
+    `<form id="compile"><label>Source<textarea rows="12" maxlength="4096" required>${create ? "# Untitled\nCreate, search, filter and sort tasks." : esc(history.doc.source)}</textarea></label>${create ? "" : '<label class="check"><input type="checkbox" id="keep" checked> Keep current records</label><p>Uncheck to replace records with the ones in this brief.</p>'}<p id="error" role="alert"></p><button class="share">Compile</button></form>`,
   );
   $("#compile").onsubmit = (e) => {
     e.preventDefault();
     try {
-      compile($("textarea").value, create);
+      compile($("textarea").value, create, $("#keep")?.checked);
     } catch (error) {
       $("#error").textContent = error.message;
     }
   };
 }
 function download() {
-  const snapshot = JSON.stringify({ doc: history.doc, selected, view }).replaceAll("<", "\\u003c");
+  const snapshot = JSON.stringify({ doc: history.doc, selected, view, automatic, task }).replaceAll(
+    "<",
+    "\\u003c",
+  );
   const file =
     '<!doctype html><html lang="en">' +
     document.head.outerHTML +
@@ -210,18 +300,88 @@ function download() {
     $("#licenses").outerHTML +
     $("#bundle").outerHTML +
     "</body></html>";
+  saveFile(file, ".html", "text/html");
+}
+function saveFile(file, suffix, type) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([file], { type: "text/html" }));
-  link.download = product.manifest.slug + ".html";
+  link.href = URL.createObjectURL(new Blob([file], { type }));
+  link.download = product.manifest.slug + suffix;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+function files() {
+  pop(
+    "Workspace files",
+    `<div class="file-tools">
+ <p>${pages.length} pages · ${pages.reduce((n, p) => n + p.doc.rows.length, 0)} records</p>
+ <button class="share" data-do="backup">Download workspace</button>
+ <p>Includes all briefs and records. Search text and undo history stay in this session.</p>
+ <label>Open a workspace or exported app<input id="open" type="file" accept=".json,.html"></label>
+ <div id="preview"></div>
+ <hr>
+ ${
+   problem
+     ? esc(problem)
+     : store
+       ? `<p>${store.enabled ? "Edits save automatically on this browser. Turning off removes the browser copy and keeps this session open." : "Save all pages on this browser and restore them when Canvas reopens."}</p>
+ <button class="wide" data-do="consent">${store.enabled ? "Turn off and remove browser copy" : "Enable autosave"}</button>`
+       : "Use workspace downloads to keep changes in offline files."
+ }
+ <p role="alert"></p></div>`,
+  );
+  $("#open").onchange = async (event) => {
+    const input = event.target;
+    const file = input.files[0];
+    const preview = $("#preview");
+    preview.replaceChildren();
+    if (!file) return;
+    try {
+      if (file.size > maxBytes) throw new Error("File exceeds 4 MB.");
+      const data = decodeWorkspace(await file.text());
+      if (!input.isConnected || file !== input.files[0]) return;
+      if (pages.length + data.pages.length > maxPages) throw new Error("Import would exceed 40 pages.");
+      preview.innerHTML = `<p>${data.pages.map((p) => esc(buildProduct(p.source).manifest.name)).join(", ")}</p><button class="wide" id="import">Add ${data.pages.length} page(s)</button>`;
+      $("#import").onclick = () => {
+        const added = data.pages.map(historyFor);
+        pages.push(...added);
+        history = added[data.active];
+        Object.assign(view, { mode: "all", query: "", order: "original" });
+        choose(data.selected);
+      };
+    } catch (error) {
+      preview.textContent = "Cannot open file. " + error.message;
+    }
+  };
 }
 function command(action) {
   const [key, arg] = action.split(":");
   switch (key) {
+    case "files":
+      return files();
+    case "backup":
+      return saveFile(snapshot(), ".subjective.json", "application/json");
+    case "consent":
+      try {
+        store.write(store.enabled ? null : snapshot());
+        render();
+      } catch (error) {
+        $("dialog [role=alert]").textContent = error.message;
+      }
+      return;
     case "close":
       return $("dialog").close();
+    case "layout":
+      return layoutOptions();
+    case "auto":
+      task = $("#intent").value;
+      automatic = true;
+      return command("play");
+    case "lock":
+      automatic = false;
+      selected = +arg;
+      return command("play");
     case "cycle":
+      automatic = false;
       return choose((selected + 1) % systems.length);
     case "select":
       if (arg !== undefined) return choose(+arg);
@@ -245,7 +405,7 @@ function command(action) {
       solo = true;
       return choose(selected);
     case "exit":
-      if (standalone) return;
+      automatic = false;
       present = false;
       solo = narrow.matches;
       return choose(selected);
@@ -307,7 +467,7 @@ function command(action) {
     case "menu":
       return pop(
         "Subjective C",
-        `<div class="menu">${systems.map((s, i) => `<button data-do="select:${i}">${icon("Frame")}${s.name} / ${s.title}</button>`).join("")}<button data-do="brief">Edit brief</button><button data-do="add-page">New page</button>${pageButtons()}<button data-do="play">Present selected frame</button><button data-do="export">Download offline app</button>${offline ? "" : '<a href="/">Comparison playground ↗</a>'}</div>`,
+        `<div class="menu"><button data-do="files">Workspace files</button>${systems.map((s, i) => `<button data-do="select:${i}">${icon("Frame")}${s.name} / ${s.title}</button>`).join("")}<button data-do="brief">Edit brief</button><button data-do="add-page">New page</button>${pageButtons()}<button data-do="play">Present selected frame</button><button data-do="export">Download offline app</button>${offline ? "" : '<a href="/">Comparison playground ↗</a>'}</div>`,
       );
   }
   render();
@@ -362,7 +522,14 @@ root.addEventListener(
   { passive: false },
 );
 window.addEventListener("keydown", (e) => {
-  if ($("dialog").open || e.target.matches("input,textarea,select")) return;
+  if ($("dialog").open) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    if (present) download();
+    else files();
+    return;
+  }
+  if (e.target.matches("input,textarea,select")) return;
   const key = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && key === "z") {
     e.preventDefault();
@@ -379,12 +546,23 @@ window.addEventListener("keydown", (e) => {
   if (key === "v" || key === "h") command(key === "v" ? "select" : "hand");
   if (e.shiftKey && e.code === "Digit1") fit();
 });
-window.addEventListener("resize", fit);
-narrow.onchange = () => {
-  if (!present) {
+function resize() {
+  if ($("dialog").open || document.activeElement?.matches("[data-search]")) return;
+  if (present && automatic) {
+    const decision = recommend();
+    if (decision.index !== selected || decision.reason !== explanation) render();
+  } else if (!present && previousNarrow !== narrow.matches) {
     solo = narrow.matches;
-    choose(selected);
+    render();
   }
-};
+  previousNarrow = narrow.matches;
+  fit();
+}
+let previousNarrow = narrow.matches;
+window.addEventListener("resize", resize);
+root.addEventListener("close", resize, true);
+root.addEventListener("focusout", (event) => {
+  if (event.target.matches("[data-search]") && present && automatic) setTimeout(resize, 0);
+});
 render();
 fit();

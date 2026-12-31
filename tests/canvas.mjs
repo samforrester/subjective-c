@@ -73,6 +73,56 @@ try {
   await click(".right .share");
   const file = join(temp, "test.html");
   await (await download).saveAs(file);
+  // Explicit consent and safe, reversible round trips.
+  const editor = await context.newPage();
+  editor.setDefaultTimeout(5000);
+  editor.on("pageerror", (error) => errors.push(error.message));
+  const press = (id) =>
+    editor
+      .locator('[data-do="' + id + '"]:visible')
+      .first()
+      .click();
+  await editor.goto("http://127.0.0.1:" + server.address().port + "/canvas");
+  await editor.waitForSelector(".card");
+  assert.equal(await editor.evaluate(() => localStorage.length), 0);
+  await press("files");
+  await press("consent");
+  await editor.locator(".expert [data-do=new]").click();
+  await editor.fill("[name=name]", "Saved locally");
+  await editor.click("#edit .share");
+  await editor.reload();
+  await editor.locator(".expert").getByText("Saved locally").waitFor();
+  await press("brief");
+  await editor.fill("#compile textarea", "# Gear\nCreate, search, sort and filter products.");
+  await editor.click("#compile .share");
+  await editor.locator(".expert").getByText("Saved locally").waitFor();
+  await press("files");
+  const backup = editor.waitForEvent("download");
+  await press("backup");
+  const archive = join(temp, "workspace.json");
+  await (await backup).saveAs(archive);
+  await press("consent");
+  assert.equal(await editor.evaluate(() => localStorage.length), 0);
+  await editor.reload();
+  await press("files");
+  await editor.setInputFiles("#open", archive);
+  await editor.click("#import");
+  await editor.locator(".expert").getByText("Saved locally").waitFor();
+  await press("layout");
+  await editor.selectOption("#intent", "compare");
+  await press("auto");
+  await editor.waitForSelector(".present table");
+  await editor.locator(".expert [data-do=new]").click();
+  await editor.fill("[name=name]", "Draft across resize");
+  await editor.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await editor.inputValue("[name=name]"), "Draft across resize");
+  await editor.click("#edit .share");
+  await editor.waitForSelector(".present .group");
+  await editor.setViewportSize({ width: 1200, height: 800 });
+  await editor.waitForSelector(".present table");
+  await editor.locator(".expert").getByText("Draft across resize").waitFor();
+  await press("exit");
+  await editor.close();
   await context.setOffline(true);
   await page.goto(pathToFileURL(file).href);
   await page.waitForSelector(".present .focus");
@@ -96,6 +146,12 @@ try {
         document.querySelector(".results").scrollWidth <= document.querySelector(".results").clientWidth,
     ),
   );
+  await action("exit");
+  await page.getByRole("button", { name: "Workspace menu" }).click();
+  await page.getByText("Workspace files", { exact: true }).click();
+  await page.setInputFiles("#open", file);
+  await page.click("#import");
+  assert.equal(await page.locator(".group button").count(), 7);
   assert.deepEqual(errors, []);
   console.log(
     "✓ Canvas source dimensions, shared search and editing, undo, page switching, offline HTML, mobile and axe",

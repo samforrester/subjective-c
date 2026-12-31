@@ -659,3 +659,76 @@ main .sr-only {
     width: 100px;
   }
 }
+.local {
+  color: #0069b5;
+}
+.file-tools {
+  display: grid;
+  gap: 14px;
+}
+.file-tools p {
+  margin: 0;
+  color: #555;
+  line-height: 1.5;
+}
+.file-tools [role="alert"] {
+  color: #aa2100;
+}
+.file-tools input {
+  margin-top: 8px;
+}
+.file-tools hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#preview:empty {
+  display: none;
+}
+#preview p {
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+}
+.warning {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  z-index: 5;
+  background: #fff1c1;
+  color: #4a3400;
+  padding: 10px;
+  border-radius: 6px;
+}
+.pbar [aria-pressed="true"] {
+  background: #e5f4ff;
+  color: #005696;
+}
+.reason {
+  position: absolute;
+  bottom: 85px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fff;
+  color: #434343;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  box-shadow: 0 2px 8px #0001;
+  width: max-content;
+  max-width: 92vw;
+}
+.present:has(.reason) #plane {
+  height: calc(100% - 130px);
+}
+@media (max-width: 800px) {
+  .reason {
+    bottom: 68px;
+  }
+  .pbar {
+    width: max-content;
+    gap: 1px;
+  }
+  .pbar button {
+    padding: 0 4px;
+  }
+}
