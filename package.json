@@ -40,10 +40,14 @@
   "homepage": "https://github.com/samforrester/subjective-c#readme",
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@fontsource-variable/inter": "^6.0.2",
     "@playwright/test": "^1.62.1",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
+    "esbuild": "^0.27.7",
+    "geist": "^1.10.0",
     "jsdom": "^26.1.0",
+    "lucide": "^0.544.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "typescript": "^7.0.2"
