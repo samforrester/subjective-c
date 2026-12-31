@@ -23,30 +23,48 @@ export function playground({ propose, shopify } = {}) {
     const path = request.url.split("?")[0].slice(1) || "index.html";
     if (shopify && path === "api/shopify/snapshot") {
       const host = "127.0.0.1:" + request.socket.localPort;
-      if (request.method !== "POST" || request.headers.host !== host ||
-          request.headers.origin !== "http://" + host || request.headers["content-type"] !== "application/json")
+      if (
+        request.method !== "POST" ||
+        request.headers.host !== host ||
+        request.headers.origin !== "http://" + host ||
+        request.headers["content-type"] !== "application/json"
+      )
         return send(403, null);
       try {
         const data = await snapshot(shopify);
         try {
-          const last = JSON.parse(await readFile(".shopify-state/" + shopify.domain + "/report.json", "utf8"));
-          data.last = {at:last.at,apply:last.apply,actions:last.actions.length,exceptions:last.exceptions.length,
-            verified:last.actions.filter(a=>a.status==="verified").length,orders:last.orders.length,spend:last.spend};
-        } catch { /* A first sync has no operator history. */ }
+          const last = JSON.parse(
+            await readFile(".shopify-state/" + shopify.domain + "/report.json", "utf8"),
+          );
+          data.last = {
+            at: last.at,
+            apply: last.apply,
+            actions: last.actions.length,
+            exceptions: last.exceptions.length,
+            verified: last.actions.filter((a) => a.status === "verified").length,
+            orders: last.orders.length,
+            spend: last.spend,
+          };
+        } catch {
+          /* A first sync has no operator history. */
+        }
         return send(200, data);
       } catch {
-        return send(502, {error:"Sync failed. Check Shopify credentials, scopes and USD store currency."});
+        return send(502, { error: "Sync failed. Check Shopify credentials, scopes and USD store currency." });
       }
     }
     if ((path === "canvas" || path === "store") && request.method === "GET") {
       try {
         const live = shopify && path === "store";
         const page = await canvasHTML(path === "store");
-        const html = live ? page.replace("<head>", '<head><meta name="shopify-sync" content="enabled">') : page;
+        const html = live
+          ? page.replace("<head>", '<head><meta name="shopify-sync" content="enabled">')
+          : page;
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Content-Security-Policy":
-            (live ? "connect-src 'self'; " : "") + "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            (live ? "connect-src 'self'; " : "") +
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
           "Cache-Control": "no-store",
         });
         return response.end(html);

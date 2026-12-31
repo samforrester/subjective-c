@@ -28,12 +28,23 @@ for (let budget = 0; budget < 100000; budget += 521) {
 }
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= fileURLToPath(new URL("../.cache/ms-playwright", import.meta.url));
 const { chromium } = await import("@playwright/test");
-const server = playground({shopify:{
-  domain:"fixture.myshopify.com",
-  shop:async()=>({}),
-  catalog:async()=>[{id:"v",title:"Large",price:"25.00",inventoryQuantity:3,sku:"X",
-    inventoryItem:{tracked:true,unitCost:null},product:{title:"Synced jacket",status:"ACTIVE",handle:"jacket"}}]
-}}).listen(0, "127.0.0.1");
+const server = playground({
+  shopify: {
+    domain: "fixture.myshopify.com",
+    shop: async () => ({}),
+    catalog: async () => [
+      {
+        id: "v",
+        title: "Large",
+        price: "25.00",
+        inventoryQuantity: 3,
+        sku: "X",
+        inventoryItem: { tracked: true, unitCost: null },
+        product: { title: "Synced jacket", status: "ACTIVE", handle: "jacket" },
+      },
+    ],
+  },
+}).listen(0, "127.0.0.1");
 await once(server, "listening");
 const browser = await chromium.launch();
 try {
@@ -59,14 +70,14 @@ try {
   assert.equal(await page.evaluate(() => localStorage.length), 0);
   await page.click("#sync");
   await page.getByText("Synced jacket").waitFor();
-  assert.equal(await page.locator("#export").isVisible(),false);
-  assert.equal(await page.locator("#set-discount").inputValue(),"0");
+  assert.equal(await page.locator("#export").isVisible(), false);
+  assert.equal(await page.locator("#set-discount").inputValue(), "0");
   await view("Replenish");
   await page.locator("#set-target").press("End");
-  assert.match(await download(),/Synced jacket/);
+  assert.match(await download(), /Synced jacket/);
   await page.context().setOffline(true);
   await page.goto(new URL("../dist/canvas/Store.html", import.meta.url).href);
-  assert.equal(await page.locator("#sync").count(),0);
+  assert.equal(await page.locator("#sync").count(), 0);
   await page.setInputFiles("#upload", {
     name: "variants.csv",
     mimeType: "text/csv",

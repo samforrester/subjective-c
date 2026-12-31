@@ -7,5 +7,6 @@
   "budgetCents": 50000,
   "orders": false,
   "fulfillment": false,
+  "receiving": false,
   "maxWrites": 10
 }

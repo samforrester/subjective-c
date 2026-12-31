@@ -126,7 +126,9 @@ function render() {
     $("#" + key + "-value").textContent = el.value + el.dataset.unit;
   }
   $("#source").textContent =
-    data === sample ? "Studio Supply  /  Demo catalog" : (data.domain || "Shopify CSV") + "  /  " + data.rows.length + " variants";
+    data === sample
+      ? "Studio Supply  /  Demo catalog"
+      : (data.domain || "Shopify CSV") + "  /  " + data.rows.length + " variants";
   const units = sum(changes, (r) => r.order || 0);
   const inventory = sum(changes, (r) => Math.max(0, r.stock) * r.next);
   const loss = sum(changes, (r) => Math.max(0, r.stock) * (r.price - r.next));
@@ -154,7 +156,7 @@ function render() {
         : `<table><thead><tr><th>Variant</th>${(restock ? ["Stock", "Order", "Cost"] : ["List", "Sale", "Margin"]).map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${slice.map(row).join("")}</tbody></table>`,
   );
   $("#export").textContent = restock ? "Download reorder CSV" : "Download product CSV";
-  $("#export").hidden=!!data.domain && !restock;
+  $("#export").hidden = !!data.domain && !restock;
   $("#export").disabled = restock && !units;
   const limited = changes.filter((r) => r.reason).length;
   markup(
@@ -239,37 +241,60 @@ for (const key of Object.keys(scenario))
     render();
   };
 function loadCatalog(next) {
-    data = next;
-    scenario = { discount: 0, margin: 0, target: 0 };
-    $("#budget").value = "";
-    $("#surplus").checked = false;
-    cart.clear();
-    page = 0;
-    $("#query").value = query = "";
-
+  data = next;
+  scenario = { discount: 0, margin: 0, target: 0 };
+  $("#budget").value = "";
+  $("#surplus").checked = false;
+  cart.clear();
+  page = 0;
+  $("#query").value = query = "";
 }
-if (connected) $("#sync").onclick = async () => {
-  $("#sync").disabled = $("#load").disabled = true;
-  $("#notice").textContent = "Reading Shopify…";
-  try {
-    const response = await fetch("/api/shopify/snapshot", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
-    const result = await response.json();
-    if(!response.ok) throw Error(result?.error || "Open the local server at 127.0.0.1.");
-    loadCatalog(result);
-    const last=result.last;
-    $("#snapshot-status").textContent = "Synced " + new Date(result.at).toLocaleString() +
-      (last ? " · " + (last.apply ? "Operator" : "Dry run") + " " + new Date(last.at).toLocaleString() +
-        " · " + last.verified + "/" + last.actions + " verified · " + last.exceptions + " exceptions · " +
-        last.orders + " orders scanned · " + money(last.spend) + " planned purchases" : "");
-    $("#notice").textContent = "";
-    render();
-  } catch(error) { $("#notice").textContent = error.message; }
-  finally { $("#sync").disabled = $("#load").disabled = false; }
-};
+if (connected)
+  $("#sync").onclick = async () => {
+    $("#sync").disabled = $("#load").disabled = true;
+    $("#notice").textContent = "Reading Shopify…";
+    try {
+      const response = await fetch("/api/shopify/snapshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result?.error || "Open the local server at 127.0.0.1.");
+      loadCatalog(result);
+      const last = result.last;
+      $("#snapshot-status").textContent =
+        "Synced " +
+        new Date(result.at).toLocaleString() +
+        (last
+          ? " · " +
+            (last.apply ? "Operator" : "Dry run") +
+            " " +
+            new Date(last.at).toLocaleString() +
+            " · " +
+            last.verified +
+            "/" +
+            last.actions +
+            " verified · " +
+            last.exceptions +
+            " exceptions · " +
+            last.orders +
+            " orders scanned · " +
+            money(last.spend) +
+            " planned purchases"
+          : "");
+      $("#notice").textContent = "";
+      render();
+    } catch (error) {
+      $("#notice").textContent = error.message;
+    } finally {
+      $("#sync").disabled = $("#load").disabled = false;
+    }
+  };
 $("#upload").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  if(connected) $("#sync").disabled = true;
+  if (connected) $("#sync").disabled = true;
   $("#load").disabled = true;
   try {
     if (file.size > 16000000) throw Error("Choose a CSV under 16 MB.");
@@ -281,7 +306,7 @@ $("#upload").onchange = async (e) => {
     $("#notice").textContent = error.message;
   } finally {
     e.target.value = "";
-    if(connected) $("#sync").disabled = false;
+    if (connected) $("#sync").disabled = false;
     $("#load").disabled = false;
   }
 };

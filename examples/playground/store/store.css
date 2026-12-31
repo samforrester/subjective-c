@@ -450,6 +450,19 @@ footer {
     margin: 4px 0;
   }
 }
-[hidden] {display:none}
-.shop-sync {display:flex;align-items:center;justify-content:space-between;gap:16px;background:#e4f5d3;padding:14px 18px;border-radius:12px;margin-top:16px}
-.shop-sync button {flex:none}
+[hidden] {
+  display: none;
+}
+.shop-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #e4f5d3;
+  padding: 14px 18px;
+  border-radius: 12px;
+  margin-top: 16px;
+}
+.shop-sync button {
+  flex: none;
+}
