@@ -18,6 +18,8 @@ export async function canvasHTML() {
   const output = (ext) => outputFiles.find((file) => file.path.endsWith(ext)).text;
   const licenses = await Promise.all(
     [
+      "../../../LICENSE",
+      "./photos/README.md",
       "../../../packages/runtime/src/systems/vendor/vercel/LICENSE",
       "../../../packages/runtime/src/systems/vendor/sds/LICENSE",
       "../../../node_modules/geist/LICENSE.txt",

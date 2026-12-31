@@ -1,13 +1,10 @@
 import { renderSystemCollection } from "@subjective-c/runtime/systems";
 import {
   ArrowUpDown,
-  Check,
-  ChevronRight,
   Star,
   Plus,
   Search,
   PanelLeft,
-  PanelRight,
   MousePointer2,
   Hand,
   Frame,
@@ -19,21 +16,13 @@ import {
   Minus,
   Maximize,
   Layers,
-  Settings2,
   Command,
   ChevronDown,
   FileText,
-  Table2,
   LayoutGrid,
-  Smartphone,
   Square,
-  Ellipsis,
-  SlidersHorizontal,
   X,
-  PanelTop,
   Menu,
-  Box,
-  ExternalLink,
 } from "lucide";
 import headphones from "./photos/1505740420928-5e560c06d30e.jpg";
 import instant from "./photos/1526170375885-4d8ecf77b99f.jpg";
@@ -44,13 +33,10 @@ import sneakers from "./photos/1491553895911-0055eca6402d.jpg";
 const photos = [headphones, instant, shoes, watch, camera, sneakers];
 const icons = {
   ArrowUpDown,
-  Check,
-  ChevronRight,
   Star,
   Plus,
   Search,
   PanelLeft,
-  PanelRight,
   MousePointer2,
   Hand,
   Frame,
@@ -62,21 +48,13 @@ const icons = {
   Minus,
   Maximize,
   Layers,
-  Settings2,
   Command,
   ChevronDown,
   FileText,
-  Table2,
   LayoutGrid,
-  Smartphone,
   Square,
-  Ellipsis,
-  SlidersHorizontal,
   X,
-  PanelTop,
   Menu,
-  Box,
-  ExternalLink,
 };
 export const esc = (value) =>
   String(value)

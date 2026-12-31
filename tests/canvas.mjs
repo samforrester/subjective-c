@@ -57,7 +57,13 @@ try {
   await action("undo");
   assert.equal(await page.locator(".group button").count(), 6);
   await action("redo");
+  await action("add-page");
+  await page.fill("textarea", "# Private notes\nCreate and search tasks.\n## Records\n- Design review");
+  await click("#compile .share");
+  assert.equal(await page.locator(".group button").count(), 1);
   await action("template:1");
+  await action("template:4");
+  assert.equal(await page.locator(".group button").first().textContent(), "Design review");
   await action("template:0");
   assert.equal(await page.locator(".group button").count(), 7);
   await click(".layer[data-do='select:0']");

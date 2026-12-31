@@ -34,7 +34,18 @@ function handoff() {
 }
 const initial = standalone ? JSON.parse($("#snapshot").textContent) : handoff();
 let history = historyFor(initial?.doc || documentFor(templates[0]));
-const pages = new Map([[history.doc.source, history]]);
+const pages = templates.map((source) =>
+  source === history.doc.source ? history : historyFor(documentFor(source)),
+);
+if (!pages.includes(history)) pages.push(history);
+function pageButtons() {
+  return pages
+    .map((page, i) => {
+      const title = buildProduct(page.doc.source).manifest.name;
+      return `<button class="page" aria-pressed="${page === history}" data-do="template:${i}">${esc(title)}</button>`;
+    })
+    .join("");
+}
 const view = { mode: "all", order: "original", query: "", ...initial?.view };
 const narrow = matchMedia("(max-width: 800px)");
 let selected = initial?.selected ?? (narrow.matches ? 0 : 1),
@@ -80,9 +91,8 @@ function render() {
  <div class="top"><button data-do="menu" title="Main menu" aria-label="Main menu">${icon("Command", 19)}${icon("ChevronDown", 12)}</button>${tool("brief", "Edit product brief", "FileText")}</div>
  <button class="filename" data-do="brief">${name} ${icon("ChevronDown", 12)}</button><div class="sub">Subjective C</div>
  <div class="tabs"><button aria-pressed="true" data-do="menu">File</button><button data-do="brief">Source</button>${tool("find", "Find a record", "Search")}</div>
- <div class="pages"><div class="top"><strong>Pages</strong>${tool("brief", "New from brief", "Plus")}</div>
- ${templates.map((s, i) => `<button class="page" aria-pressed="${s === history.doc.source}" data-do="template:${i}">${esc(s.split("\n")[0].slice(2))}</button>`).join("")}
- ${templates.includes(history.doc.source) ? "" : `<button class="page" aria-pressed="true" data-do="brief">${name}</button>`}</div>
+ <div class="pages"><div class="top"><strong>Pages</strong>${tool("add-page", "New from brief", "Plus")}</div>
+ ${pageButtons()}</div>
  <div class="top"><strong>Layers</strong>${tool("solo", "Toggle frame isolation", "Layers")}</div>
  ${systems.map(layer).join("")}</aside>
  <main><h1 class="sr-only">${name} · Subjective C</h1><div id="plane">${systems.map((sys, i) => (solo && i !== selected ? "" : frame(sys, i))).join("")}</div>
@@ -165,25 +175,25 @@ function edit(id) {
     }
   };
 }
-function compile(source) {
+function compile(source, create) {
   const next = documentFor(source);
-  if (templates.includes(history.doc.source) && source !== history.doc.source) {
-    history = historyFor(history.doc);
-  }
-  history.commit(next);
+  if (create) {
+    history = historyFor(next);
+    pages.push(history);
+  } else history.commit(next);
   Object.assign(view, { query: "", mode: "all", order: "original" });
   render();
   fit();
 }
-function brief() {
+function brief(create = false) {
   pop(
     "Product brief",
-    `<form id="compile"><label>Source<textarea rows="12" maxlength="4096" required>${esc(history.doc.source)}</textarea></label><p>Compiling replaces the current records with this source. Undo restores your edits.</p><p id="error" role="alert"></p><button class="share">Compile</button></form>`,
+    `<form id="compile"><label>Source<textarea rows="12" maxlength="4096" required>${create ? "# Untitled\nCreate, search, filter and sort tasks." : esc(history.doc.source)}</textarea></label><p>Compiling replaces the current records with this source. Undo restores your edits.</p><p id="error" role="alert"></p><button class="share">Compile</button></form>`,
   );
   $("#compile").onsubmit = (e) => {
     e.preventDefault();
     try {
-      compile($("textarea").value);
+      compile($("textarea").value, create);
     } catch (error) {
       $("#error").textContent = error.message;
     }
@@ -283,12 +293,12 @@ function command(action) {
       history[key]();
       Object.assign(view, { mode: "all", order: "original", query: "" });
       break;
+    case "add-page":
+      return brief(true);
     case "brief":
       return brief();
     case "template": {
-      const source = templates[+arg];
-      if (!pages.has(source)) pages.set(source, historyFor(documentFor(source)));
-      history = pages.get(source);
+      history = pages[+arg];
       Object.assign(view, { query: "", mode: "all", order: "original" });
       return choose(selected);
     }
@@ -297,7 +307,7 @@ function command(action) {
     case "menu":
       return pop(
         "Subjective C",
-        `<div class="menu">${systems.map((s, i) => `<button data-do="select:${i}">${icon("Frame")}${s.name} / ${s.title}</button>`).join("")}<button data-do="brief">Edit brief</button><button data-do="play">Present selected frame</button><button data-do="export">Download offline app</button>${offline ? "" : '<a href="/">Comparison playground ↗</a>'}</div>`,
+        `<div class="menu">${systems.map((s, i) => `<button data-do="select:${i}">${icon("Frame")}${s.name} / ${s.title}</button>`).join("")}<button data-do="brief">Edit brief</button><button data-do="add-page">New page</button>${pageButtons()}<button data-do="play">Present selected frame</button><button data-do="export">Download offline app</button>${offline ? "" : '<a href="/">Comparison playground ↗</a>'}</div>`,
       );
   }
   render();
