@@ -28,7 +28,7 @@ export function documentFor(source) {
 export function updateRow(doc, item) {
  const name=item.name.trim(), amount=item.amount.trim();
  if(!name || name.length>80 || item.detail.length>100) throw new Error("Enter a name of 1–80 characters and a detail of up to 100.");
- if(amount && !/^\d{1,9}(\.\d{1,2})?$/.test(amount)) throw new Error("Use a positive amount with up to two decimal places.");
+ if(amount && !/^\d{1,9}(\.\d{1,2})?$/.test(amount)) throw new Error("Use a nonnegative amount with up to two decimal places.");
  const rows=doc.rows.slice();
  const index=rows.findIndex(row=>row.id===item.id);
  if(index<0 && (item.id!==null || rows.length>=50)) throw new Error("A document supports up to 50 records.");

@@ -1,10 +1,4 @@
-import "./vendor/vercel/colors.css";
-import "./vendor/sds/theme.css";
-import "./vendor/sds/button.css";
-import "./vendor/sds/input.css";
-import "./vendor/sds/text.css";
-import "./vendor/sds/image.css";
-import "./vendor/sds/cards.css";
+import "@subjective-c/runtime/systems.css";
 import "./workspace.css";
 import {systems,templates,historyFor,documentFor,selectRows,updateRow} from "./model.js";
 import {surface,collection,icon,tool,esc} from "./render.js";
@@ -12,7 +6,25 @@ import {buildProduct} from "../product.js";
 
 const $=s=>document.querySelector(s);
 const standalone=!!$("#snapshot");
-const initial=standalone?JSON.parse($("#snapshot").textContent):null;
+function handoff() {
+ if(new URLSearchParams(location.search).get("from")!=="playground")return null;
+ const key="subjective-c:handoff";
+ try {
+  const raw=sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  window.history.replaceState(null,"","/canvas");
+  if(!raw)return null;
+  const {source,active,items}=JSON.parse(raw);
+  const doc=documentFor(source);
+  if(!Array.isArray(items)||items.length>50)return null;
+  doc.rows=items.map(({name,saved},id)=>{
+   if(typeof name!=="string"||name.length>80)throw new Error("Invalid record");
+   return {id,name,saved:!!saved,photo:-1,detail:"",amount:""};
+  });
+  return {doc,selected:Math.max(0,systems.findIndex(s=>s.id===active))};
+ } catch {return null}
+}
+const initial=standalone?JSON.parse($("#snapshot").textContent):handoff();
 let history=historyFor(initial?.doc||documentFor(templates[0]));
 const pages=new Map([[history.doc.source,history]]);
 const view={mode:"all",order:"original",query:"",...initial?.view};
@@ -50,7 +62,7 @@ function render(){
  product=buildProduct(history.doc.source);
  const name=esc(product.manifest.name);
  root.className=(present?"present ":"")+(solo?"solo ":"")+(pan?"pan":"");
- root.innerHTML=`<aside class="left">
+ root.innerHTML=`<aside class="left" aria-label="Pages and layers">
  <div class="top"><button data-do="menu" title="Main menu" aria-label="Main menu">${icon("Command",19)}${icon("ChevronDown",12)}</button>${tool("brief","Edit product brief","FileText")}</div>
  <button class="filename" data-do="brief">${name} ${icon("ChevronDown",12)}</button><div class="sub">Subjective C</div>
  <div class="tabs"><button aria-pressed="true" data-do="menu">File</button><button data-do="brief">Source</button>${tool("find","Find a record","Search")}</div>
@@ -59,7 +71,7 @@ function render(){
  ${templates.includes(history.doc.source)?"":`<button class="page" aria-pressed="true" data-do="brief">${name}</button>`}</div>
  <div class="top"><strong>Layers</strong>${tool("solo","Toggle frame isolation","Layers")}</div>
  ${systems.map(layer).join("")}</aside>
- <main><div id="plane">${systems.map((sys,i)=>solo&&i!==selected?"":frame(sys,i)).join("")}</div>
+ <main><h1 class="sr-only">${name} · Subjective C</h1><div id="plane">${systems.map((sys,i)=>solo&&i!==selected?"":frame(sys,i)).join("")}</div>
  <div id="mobile">${tool("menu","Workspace menu","Menu")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown",12)}</button>${tool("brief","Product brief","FileText")}${tool("export","Download HTML","Download")}</div>
  <div class="dock" role="toolbar" aria-label="Canvas">
  ${tool("select","Select (V)","MousePointer2",`aria-pressed="${!pan}"`)}
@@ -67,7 +79,7 @@ function render(){
  ${tool("undo","Undo","Undo2",history.canUndo?"":"disabled")}${tool("redo","Redo","Redo2",history.canRedo?"":"disabled")}<i></i>
  ${tool("out","Zoom out","Minus")}<button id="zoom" data-do="fit" title="Fit to canvas (Shift + 1)"></button>${tool("in","Zoom in","Plus")}
  <i></i>${tool("solo","Focus or compare frames","Frame")}${tool("code","Inspect plan","CodeXml")}</div></main>
- <aside class="right"><div class="top"><span class="avatar">SC</span>${tool("play","Present selected frame","Play")}<button class="share" data-do="export">Export</button></div>
+ <aside class="right" aria-label="Design properties"><div class="top"><span class="avatar">SC</span>${tool("play","Present selected frame","Play")}<button class="share" data-do="export">Export</button></div>
  <div class="tabs"><button aria-pressed="true" data-do="fit">Design</button><button data-do="play">Prototype</button><button data-do="fit" id="pct"></button></div>
  ${inspector()}</aside>
  <div class="pbar">${standalone?"":tool("exit","Back to canvas","PanelLeft")}<button data-do="cycle">${activeSystem().name} ${icon("ChevronDown",12)}</button>
@@ -183,7 +195,7 @@ root.addEventListener("input",e=>{
  for(const frame of document.querySelectorAll(".frame")){
   const input=frame.querySelector("input");
   if(input!==e.target)input.value=view.query;
-  frame.querySelector(".results").innerHTML=collection(systems[+frame.dataset.index],rows());
+  frame.querySelector(".results").innerHTML=collection(systems[+frame.dataset.index],product,rows());
  }
 });
 root.addEventListener("pointerdown",e=>{
