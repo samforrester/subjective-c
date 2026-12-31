@@ -16,6 +16,7 @@ function show(title, markup) {
 }
 $("#close").onclick = () => dialog.close();
 
+let productSource;
 let product, active, pending, sequence;
 let preferences = { enabled: false };
 let memory;
@@ -80,6 +81,7 @@ function compile(value) {
   }
   resetSuggestion();
   goal.value = "";
+  productSource = value;
   product = next;
   $("#error").textContent = "";
   $("textarea").value = value;
@@ -235,6 +237,19 @@ briefs.forEach((brief, i) => {
   button.onclick = () => compile(brief);
   $("#presets").append(button);
 });
+$("#canvas").onclick = () => {
+  const source = $("textarea").value;
+  try {
+    if (source !== productSource) throw new Error("Compile your edited brief before opening Canvas.");
+    if (product.items.length > 50) throw new Error("Canvas supports up to 50 records.");
+    sessionStorage.setItem("subjective-c:handoff", JSON.stringify({
+      source, active, items: product.items.map(({name,saved})=>({name,saved}))
+    }));
+    location.assign("/canvas?from=playground");
+  } catch (error) {
+    $("#error").textContent = error.message;
+  }
+};
 $("#inspect").onclick = () =>
   show(
     "Compiled output",

@@ -96,6 +96,10 @@ try {
   assert.equal(await page.locator("#expert h3").textContent(), "Recipes");
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await click("#canvas");
+  await page.waitForSelector(".frame .results");
+  assert.equal(await page.locator(".head h2").first().textContent(), "Mise");
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("subjective-c:handoff")), null);
   assert.deepEqual(errors, []);
   console.log(
     "✓ Playground consent, shared records, local and remote proposals, cancellation, mobile layout and axe",
