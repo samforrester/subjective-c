@@ -12,15 +12,16 @@ export type AdaptationIntent = {
   id: string;
   label: string;
   description?: string;
-  interpretation?: string;
+  interpretation?: string | null;
   keywords?: string[];
   prompts?: string[];
 };
 
 export type AdaptationConfig = {
   enabled?: boolean;
-  storage?: "session" | "local" | "none";
-  defaultIntent?: string;
+  journeys?: boolean;
+  storage?: "session" | "memory" | "local" | "none";
+  defaultIntent?: string | null;
   intents: AdaptationIntent[];
 };
 

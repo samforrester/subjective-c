@@ -31,6 +31,7 @@ export function normalizeAdaptationConfig(input = {}) {
   const defaultIntent = ids.has(input.defaultIntent) ? input.defaultIntent : intents[0].id;
   return Object.freeze({
     enabled: input.enabled !== false,
+    journeys: input.enabled !== false && input.journeys === true,
     storage: input.storage === "local" ? "local" : ["none", "memory"].includes(input.storage) ? "memory" : "session",
     defaultIntent,
     intents: Object.freeze(intents)

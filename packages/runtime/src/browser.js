@@ -247,6 +247,27 @@ function renderSidebar(manifest, variant) {
     </aside>`;
 }
 
+function renderJourney(view) {
+  if (!view || !Array.isArray(view.steps)) return "";
+  const { steps, pending, active, notice, canUndo } = view;
+  if (!steps.length && !notice && !canUndo) return "";
+  const title = notice || (pending ? "Preview your plan" : steps.length ? "Your plan" : "Previous views");
+  return `
+    <section class="sc-journey" aria-label="Plan controls">
+      <div class="sc-journey-bar">
+        <h2 tabindex="-1" data-sc-journey-heading>${escapeHtml(title)}</h2>
+        ${pending || notice ? '<button type="button" data-sc-journey="dismiss">Dismiss</button>' :
+          canUndo ? '<button type="button" data-sc-journey="undo">Undo</button>' : ""}
+      </div>
+      ${steps.length ? `<ol>${steps.map((step, index) => `
+        <li><button type="button" data-sc-journey="${index}" ${active === index ? 'aria-current="step"' : ""}>
+          <span>0${index + 1} / ${escapeHtml(step.label)}</span>
+          <strong>${escapeHtml(step.detail)}</strong>
+        </button></li>`).join("")}</ol>` : ""}
+      ${pending ? "<p>Choose a step to switch views. You can undo the change.</p>" : ""}
+    </section>`;
+}
+
 function renderHero(manifest, variant, data = {}) {
   const tone = manifest.intent.tone.slice(0, 4);
   const goal = shortGoal(manifest.intent.goal, variant.composition.copyMode);
@@ -278,6 +299,7 @@ function renderHero(manifest, variant, data = {}) {
             <label><span class="sc-sr-only">Describe what you want</span><input name="intent" autocomplete="off" placeholder="${escapeHtml(adaptiveHero.placeholder || "What are you in the mood for?")}" required></label>
             <button type="submit">Reinterpret <span aria-hidden="true">→</span></button>
           </form>
+          ${renderJourney(adaptation?.journey)}
           ${prompts.length ? `<div class="sc-intent-prompts"><span>Try</span>${prompts.map((prompt) => `<button type="button" data-sc-intent-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}</button>`).join("")}</div>` : ""}
         </div>
         <div class="sc-adaptive-signal" aria-hidden="true"><span>${escapeHtml(interpretation.symbol)}</span><i></i><i></i><i></i></div>
@@ -837,6 +859,11 @@ function bindSubjective(target, state, options = {}) {
     const cinemaStop = element.closest("[data-sc-cinema-stop]");
     if (cinemaStop) {
       callbacks.onInterpretationChange?.(cinemaStop.getAttribute("data-sc-cinema-stop"));
+      return;
+    }
+
+    if (element.matches("[data-sc-journey]")) {
+      callbacks.onJourneyChange?.(element.getAttribute("data-sc-journey"));
       return;
     }
 
