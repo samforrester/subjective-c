@@ -1,3 +1,4 @@
+import { testShelf } from "./shelf.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,7 @@ const server = playground({
   shopify: {
     domain: "fixture.myshopify.com",
     shop: async () => ({}),
+    sales: async () => new Map([["v", Array(56).fill(2)]]),
     catalog: async () => [
       {
         id: "v",
@@ -61,6 +63,12 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port + "/store");
   await page.waitForSelector("tbody tr");
   assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await view("Forecast");
+  assert.equal(await page.locator(".weekly").count(), 6);
+  await page.fill("#budget", "2000");
+  await page.selectOption("#objective", "profit");
+  assert.match(await page.innerText("#metrics"), /Gross profit/);
+  assert.match(await download(), /Studio headphones|Mirrorless camera|Running shoes/);
   await page.click("#remember");
   await view("Storefront");
   await page.reload();
@@ -68,10 +76,13 @@ try {
   assert.match(await page.innerText("#memory"), /Starts in Storefront/);
   await page.click("#remember");
   assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.check("#sales-history");
   await page.click("#sync");
   await page.getByText("Synced jacket").waitFor();
   assert.equal(await page.locator("#export").isVisible(), false);
   assert.equal(await page.locator("#set-discount").inputValue(), "0");
+  await view("Forecast");
+  assert.equal(await page.locator("tbody td").nth(3).innerText(), "34");
   await view("Replenish");
   await page.locator("#set-target").press("End");
   assert.match(await download(), /Synced jacket/);
@@ -106,6 +117,7 @@ try {
     await view(mode);
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), mode);
   }
+  await testShelf(browser);
   assert.deepEqual(errors, []);
   console.log("✓ Store memory, variant round trip, pricing, budget, cart and offline phone layout");
 } finally {

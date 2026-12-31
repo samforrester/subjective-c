@@ -1,3 +1,4 @@
+import { demoSeries, calculate, trend } from "./forecast.js";
 import "./store.css";
 import DOMPurify from "dompurify";
 import { createViewMemory } from "@subjective-c/core";
@@ -24,7 +25,8 @@ const sample = catalog(
     ),
   ].join("\n"),
 );
-const modes = ["Pricing", "Replenish", "Storefront"];
+const modes = ["Pricing", "Replenish", "Forecast", "Storefront"];
+let series = demoSeries(sample.rows);
 let data = sample,
   page = 0,
   query = "",
@@ -57,18 +59,27 @@ markup(
 <header><b><i>SC</i> Subjective C</b><span>Store</span><button id="load">${icon("Plus")} Import Shopify CSV</button><input type="file" accept=".csv" id="upload" hidden></header>
 <main>
 <div class="heading"><div><small id="source"></small><h1>Merchandising</h1></div><button id="export" class="dark"></button></div>
-${connected ? '<section class="shop-sync"><div><strong>Shopify Admin</strong><small id="snapshot-status">Load the active catalog to simulate changes locally.</small></div><button id="sync">Sync Shopify</button></section>' : ""}
+${connected ? '<section class="shop-sync"><div><strong>Shopify Admin</strong><small id="snapshot-status">Load the active catalog to simulate changes locally.</small></div><label><input type="checkbox" id="sales-history"> Include 8 weeks of sales</label><button id="sync">Sync Shopify</button></section>' : ""}
 <div role="status" id="notice"></div>
 <section id="metrics" aria-label="Scenario totals"></section>
 <div class="layout"><article>
 <nav>${modes.map((m) => `<button data-mode="${m}">${m}</button>`).join("")}</nav>
+<div id="forecast-note"></div>
+<div id="shopper" hidden><label>Show first <select id="interest"><option value="featured">Featured</option><option value="price">Lowest price</option><option value="savings">Biggest savings</option><option value="related">Similar to my bag</option></select></label></div>
 <div class="filter"><input placeholder="Find a product or SKU" aria-label="Search variants" type="search" id="query"><span id="scope"></span></div>
 <div id="items"></div>
 <div class="pager"><button id="prev">Previous</button><span id="position"></span><button id="next">Next</button></div>
 </article><aside>
 <div class="line"><strong>Scenario</strong><button id="reset">Reset</button></div>
-${control("discount", "Markdown", 80, "%")}${control("margin", "Margin floor", 90, "%")}${control("target", "Target stock", 100, " units")}
+<div id="forecast-options" hidden>
+<label>Buying priority<select id="objective"><option value="availability">Prevent stockouts</option><option value="profit">Gross profit</option><option value="revenue">Revenue</option></select></label>
+<label>Lead time <output id="lead-value"></output><input id="lead" type="range" min="1" max="90" value="14"></label>
+<label>Buffer <output id="buffer-value"></output><input id="buffer" type="range" min="0" max="30" value="3"></label>
+<label>Seasonal demand <output id="season-value"></output><input id="season" type="range" min="10" max="300" step="5" value="100"></label>
+</div><div id="price-options">
+${control("discount", "Markdown", 80, "%")}${control("margin", "Margin floor", 90, "%")}
 <label class="switch"><input type="checkbox" id="surplus"> Only discount above target stock</label>
+</div>${control("target", "Target stock", 100, " units")}
 <label>Buying budget (USD)<input id="budget" type="number" min="0" max="1000000000" step=".01" placeholder="Unlimited"></label>
 <div id="impact"></div><div id="basket"></div>
 <div id="memory"></div>
@@ -95,6 +106,8 @@ function row(r) {
   const product = `<div class="product">${image(r)}<div>${title(r)}</div></div>`;
   if (mode === "Storefront")
     return `<section>${product}<div class="line"><div>${r.price !== r.next ? `<s>${money(r.price)}</s> ` : ""}<strong>${money(r.next)}</strong></div><button data-add="${r.index}" ${remaining <= 0 ? "disabled" : ""}>${remaining > 0 ? "Add" : r.stock > 0 ? "In bag" : "Sold out"}</button></div></section>`;
+  if (mode === "Forecast")
+    return `<tr><td>${product}</td><td>${trend(series.get(r.id) ?? Array(56).fill(0))}</td><td>${r.cover === null ? "—" : r.cover.toFixed(1) + " d"}</td><td>${r.target}</td><td><b>${r.order}</b><small>${r.stock === null ? "No stock data" : r.cost === null ? "No cost" : r.shortage > r.order ? r.shortage - r.order + " unfunded" : ""}</small></td></tr>`;
   const cells =
     mode === "Pricing"
       ? `<td>${money(r.price)}</td><td><b>${money(r.next)}</b><small>${r.reason}</small></td><td>${r.cost === null || !r.next ? "—" : ((1 - r.cost / r.next) * 100).toFixed(1) + "%"}</td>`
@@ -103,6 +116,19 @@ function row(r) {
 }
 let changes;
 function render() {
+  const forecasting = mode === "Forecast";
+  $("#forecast-options").hidden = !forecasting;
+  $("#price-options").hidden = forecasting;
+  $("#shopper").hidden = mode !== "Storefront";
+  for (const id of ["lead", "buffer", "season"])
+    $("#" + id + "-value").textContent = $("#" + id).value + (id === "season" ? "%" : " days");
+  const available = !!series;
+  $("#forecast-note").textContent = forecasting
+    ? available
+      ? (data === sample ? "Demo sales" : "Shopify sales") +
+        " · Eight weeks, oldest first. Targets include lead time and buffer, with target stock as the minimum."
+      : "Sales history required. Sync Shopify with sales enabled or reload the demo."
+    : "";
   changes = plan(data.rows, scenario);
   if ($("#surplus").checked)
     changes = changes.map((r) =>
@@ -110,13 +136,48 @@ function render() {
     );
   const cap = $("#budget");
   const constrained = cap.value !== "" || !cap.validity.valid;
-  const requested = sum(changes, (r) => r.order || 0);
+  let requested = sum(changes, (r) => r.order || 0);
   if (constrained) changes = allocate(changes, cap.validity.valid ? Math.round(cap.valueAsNumber * 100) : 0);
-  const restock = mode === "Replenish";
+  const report =
+    forecasting && series
+      ? calculate(
+          data.rows,
+          series,
+          scenario.target,
+          constrained
+            ? cap.validity.valid
+              ? Math.round(cap.valueAsNumber * 100)
+              : 0
+            : Number.MAX_SAFE_INTEGER,
+        )
+      : null;
+  if (forecasting) {
+    changes = report?.decisions ?? [];
+    requested = sum(changes, (r) => r.shortage);
+  }
+  const restock = mode === "Replenish" || forecasting;
   const filtered = changes.filter((r) =>
     [r.name, r.handle, r.options, r.sku].some((s) => s.toLowerCase().includes(query)),
   );
-  if (restock) filtered.sort((a, b) => (b.order ?? -1) - (a.order ?? -1));
+  if (forecasting) filtered.sort((a, b) => b.score - a.score);
+  else if (restock) filtered.sort((a, b) => (b.order ?? -1) - (a.order ?? -1));
+  if (mode === "Storefront") {
+    const focus = $("#interest").value;
+    const chosen = changes.filter((r) => cart.has(r.index));
+    const similarity = (r) =>
+      chosen.some(
+        (c) => c.handle === r.handle || (data === sample && stock[c.index][1] === stock[r.index][1]),
+      );
+    const score = (r) =>
+      focus === "price"
+        ? -r.next
+        : focus === "savings"
+          ? r.price - r.next
+          : focus === "related"
+            ? Number(similarity(r)) * 2 - Number(cart.has(r.index))
+            : 0;
+    filtered.sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || score(b) - score(a));
+  }
   const slice = filtered.slice(page * 24, page * 24 + 24);
   for (const btn of document.querySelectorAll("[data-mode]"))
     btn.setAttribute("aria-pressed", String(mode === btn.dataset.mode));
@@ -130,8 +191,8 @@ function render() {
       ? "Studio Supply  /  Demo catalog"
       : (data.domain || "Shopify CSV") + "  /  " + data.rows.length + " variants";
   const units = sum(changes, (r) => r.order || 0);
-  const inventory = sum(changes, (r) => Math.max(0, r.stock) * r.next);
-  const loss = sum(changes, (r) => Math.max(0, r.stock) * (r.price - r.next));
+  const inventory = sum(changes, (r) => Math.max(0, r.stock) * (r.next ?? r.price));
+  const loss = sum(changes, (r) => Math.max(0, r.stock) * (r.price - (r.next ?? r.price)));
   const buy = sum(changes, (r) => r.order * r.cost);
   const missing = changes.filter((r) => r.stock === null).length;
   const unpriced = changes.filter((r) => r.order > 0 && r.cost === null).length;
@@ -139,6 +200,15 @@ function render() {
     $("#metrics"),
     `<div>Stock at sale price<b>${money(inventory)}</b><small>${missing ? missing + " missing quantities excluded" : "Current on-hand units"}</small></div><div>Markdown value<b>${money(loss)}</b><small>${changes.filter((r) => r.next < r.price).length} of ${changes.length} prices reduced</small></div><div>Reorder cost<b>${money(buy)}</b><small>${units} units${unpriced ? " · " + unpriced + " lines missing cost" : ""}</small></div>`,
   );
+  if (forecasting) {
+    const t = report?.totals;
+    markup(
+      $("#metrics"),
+      t
+        ? `<div>28-day revenue<b>${money(t.revenue)}</b><small>At current stock and prices</small></div><div>Gross profit<b>${money(t.grossProfit)}</b><small>${t.unknownCostUnits} units without cost excluded</small></div><div>Buying plan<b>${money(t.spend)}</b><small>${t.atRisk} variants at risk before delivery</small></div>`
+        : "",
+    );
+  }
   $("#scope").textContent = filtered.length + " variants";
   $("#position").textContent = filtered.length
     ? page * 24 + 1 + "–" + (page * 24 + slice.length) + " of " + filtered.length
@@ -153,7 +223,7 @@ function render() {
       ? "<p>No matching variants.</p>"
       : cards
         ? slice.map(row).join("")
-        : `<table><thead><tr><th>Variant</th>${(restock ? ["Stock", "Order", "Cost"] : ["List", "Sale", "Margin"]).map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${slice.map(row).join("")}</tbody></table>`,
+        : `<table><thead><tr><th>Variant</th>${(forecasting ? ["Sales", "Cover", "Target", "Buy"] : restock ? ["Stock", "Order", "Cost"] : ["List", "Sale", "Margin"]).map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${slice.map(row).join("")}</tbody></table>`,
   );
   $("#export").textContent = restock ? "Download reorder CSV" : "Download product CSV";
   $("#export").hidden = !!data.domain && !restock;
@@ -163,6 +233,13 @@ function render() {
     $("#impact"),
     `${constrained ? `<strong>${cap.validity.valid ? money(Math.round(cap.valueAsNumber * 100) - buy) + " left" : "Invalid budget · orders paused"}</strong><p>${units} of ${requested} units funded. Each round starts with the lowest stock. Missing costs are skipped.</p>` : ""}<strong>${limited} price exceptions</strong><p>Prices never increase. With a floor, variants missing cost or already below the floor keep their price.</p><p>Reorders exclude missing quantities. Totals exclude unknown costs.</p>`,
   );
+  if (forecasting)
+    markup(
+      $("#impact"),
+      report
+        ? `<strong>${units} of ${requested} units funded</strong><p>Cover shows days of stock at the forecast sales rate. Higher priority variants use the budget first. Purchase recommendations here exclude incoming orders.</p>`
+        : "",
+    );
   const bag = changes.filter((r) => cart.has(r.index));
   markup(
     $("#basket"),
@@ -208,6 +285,10 @@ $("#root").addEventListener("click", (e) => {
         page++;
         break;
       case "reset":
+        $("#lead").value = 14;
+        $("#buffer").value = 3;
+        $("#season").value = 100;
+        $("#objective").value = "availability";
         $("#budget").value = "";
         $("#surplus").checked = false;
         scenario = { discount: 0, margin: 0, target: 0 };
@@ -240,7 +321,13 @@ for (const key of Object.keys(scenario))
     scenario[key] = +e.target.value;
     render();
   };
+for (const key of ["lead", "buffer", "season", "objective", "interest"])
+  $("#" + key).oninput = () => {
+    page = 0;
+    render();
+  };
 function loadCatalog(next) {
+  series = next.series ? new Map(next.series) : null;
   data = next;
   scenario = { discount: 0, margin: 0, target: 0 };
   $("#budget").value = "";
@@ -254,11 +341,14 @@ if (connected)
     $("#sync").disabled = $("#load").disabled = true;
     $("#notice").textContent = "Reading Shopify…";
     try {
-      const response = await fetch("/api/shopify/snapshot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
+      const response = await fetch(
+        $("#sales-history").checked ? "/api/shopify/forecast" : "/api/shopify/snapshot",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        },
+      );
       const result = await response.json();
       if (!response.ok) throw Error(result?.error || "Open the local server at 127.0.0.1.");
       loadCatalog(result);

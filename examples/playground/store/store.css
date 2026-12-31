@@ -466,3 +466,48 @@ footer {
 .shop-sync button {
   flex: none;
 }
+#forecast-options,
+#price-options {
+  grid-column: 1/-1;
+}
+#forecast-note:not(:empty),
+#shopper {
+  padding: 16px 20px 0;
+  color: #51564d;
+  font-size: 13px;
+}
+nav,
+.shop-sync {
+  flex-wrap: wrap;
+}
+select {
+  background: white;
+  color: #20211f;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid #d8dad6;
+  border-radius: 8px;
+}
+#objective {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+#shopper select {
+  margin-left: 10px;
+}
+.weekly {
+  display: flex;
+  gap: 3px;
+  align-items: end;
+  justify-content: end;
+  height: 34px;
+}
+.weekly span {
+  width: 6px;
+  border-radius: 2px;
+  background: #78aa69;
+}
+.weekly span:nth-child(n + 5) {
+  background: #236149;
+}
