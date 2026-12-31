@@ -1,3 +1,4 @@
+import { canvasHTML } from "./canvas/bundle.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -19,6 +20,20 @@ export function playground({ propose } = {}) {
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     const path = request.url.split("?")[0].slice(1) || "index.html";
+    if (path === "canvas" && request.method === "GET") {
+      try {
+        const html = await canvasHTML();
+        response.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "Cache-Control": "no-store"
+        });
+        return response.end(html);
+      } catch (error) {
+        console.error(error);
+        return send(500, "Unable to build canvas");
+      }
+    }
     if (path === "api/propose" && request.method === "POST" && propose) {
       if (
         request.headers.origin !== "http://127.0.0.1:" + request.socket.localPort ||
