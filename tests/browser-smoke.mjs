@@ -113,6 +113,14 @@ try {
   if (enforcement.deniedWithoutHost.executed !== 0 || enforcement.deniedWithoutHost.denied !== 1 || enforcement.authorized.executed !== 1) {
     throw new Error(`Action enforcement failed: ${JSON.stringify(enforcement)}`);
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(app.url + "?seed=demo&interpretation=dream-fold");
+  await page.getByRole("button", { name: /hike then dinner then dancing/i }).click();
+  await controls.getByText("Preview your plan").waitFor();
+  await page.getByText("Why this view?", { exact: true }).click();
+  await page.getByRole("button", { name: "Reset my view" }).click();
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const interpretations = ["muni-control", "sutro-fog", "sfo-departures", "ferry-tide", "mission-neon", "golden-gate", "exploratorium-lab", "ship-command", "bart-platform", "gravity-well", "dream-fold"];
   for (const interpretation of interpretations) {
     await page.goto(`${app.url}?seed=audit&interpretation=${interpretation}`);

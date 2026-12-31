@@ -3061,7 +3061,7 @@ button.sc-row-arrow {
 }
 
 @media (min-width: 1260px) {
-  .sc-with-devtools .sc-app-frame {
+  .sc-with-devtools:has(.sc-inspector:not(.is-closed)) .sc-app-frame {
     padding-right: 374px;
   }
 
@@ -3412,3 +3412,27 @@ button.sc-row-arrow {
 .sc-journey li [aria-current] { color: var(--sc-on-accent); background: var(--sc-accent); }
 .sc-journey p { margin: 8px 0; color: var(--sc-text); font: 500 13px/1.5 system-ui; }
 .sc-journey :focus-visible, .sc-intent-search:focus-within { outline: 2px solid var(--sc-text); outline-offset: 3px; }
+
+/* Decorative silhouettes must leave the status and plan controls reachable. */
+.sc-adaptive-mode .sc-hero-adaptive {
+  clip-path: none;
+  border-radius: var(--sc-radius);
+  padding-top: max(64px, 5vw);
+}
+.sc-adaptive-mode .sc-adaptive-hero-copy { min-width: 0; }
+.sc-adaptive-mode .sc-hero-adaptive h1 {
+  max-width: 14ch;
+  font-size: clamp(40px, 6.2vw, 94px);
+  line-height: .95;
+  overflow-wrap: anywhere;
+}
+.sc-adaptive-status summary { padding: 8px 0; margin-top: -8px; }
+@media (max-width: 600px) {
+  .sc-journey ol { grid-template-columns: 1fr; }
+  .sc-journey li button { padding: 10px 14px; }
+  .sc-journey li span { margin-bottom: 3px; }
+}
+.sc-motion-reduced .sc-main > * { animation-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .sc-main > * { animation-delay: 0s; }
+}
