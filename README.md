@@ -10,7 +10,9 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ## Canvas
 
-[Open the Canvas guide](docs/CANVAS.md) to edit one collection through an Apple-style grouped list, Figma SDS cards and a Geist table. Run `npm ci`, then `npm run playground` and visit `/canvas`. Choose **Export** for a working offline HTML file.
+[Open the Canvas guide](docs/CANVAS.md) to edit one collection through an Apple-style grouped list, Figma SDS cards and a Geist table. Run `npm ci`, then `npm run playground` and visit `/canvas`. Import a CSV, then choose **Adaptive layout…** to switch views by task and screen width. Choose **Export** for a working offline HTML file.
+
+Run `npm run build:canvas` to generate the offline editor and a ready-to-use example in `dist/canvas/`. Open `Adaptive-Inventory.html`, choose **Auto → Compare values**, apply the change and narrow the window.
 
 ![Subjective C Canvas](docs/assets/canvas.png)
 

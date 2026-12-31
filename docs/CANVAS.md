@@ -18,11 +18,26 @@ Ranked for this job by how much of the editing workflow each reference covers, w
 
 ## Work with a document
 
-- Choose **+** beside Pages to compile a new page. Use **Edit brief** to recompile the current one. Recompiling rebuilds its rows from source. Undo restores the previous state.
+- Choose **+** beside Pages to compile a new page. Use **Edit brief** to recompile the current one. Recompiling preserves your edits by default. Clear **Keep current records** to rebuild rows from the brief. Undo restores the previous state.
 - Open a record, change the price and save. All views update together. Search across name, detail and amount. The saved filter and sort controls appear when the brief declares them.
 - Choose a frame title, **Focus frame**, then **Prototype**. On a phone, use the bottom system selector to cycle views. Each page has a separate 30-change undo history.
 - On desktop use **V** to select, **H** to pan, **Shift+1** to fit, **/** to search, **Cmd/Ctrl+Z** to undo, and **Cmd/Ctrl+Shift+Z** to redo. Escape leaves the prototype.
-- **Export** downloads a standalone HTML document. It starts in the selected view, supports switching renderers and editing, and embeds the active page's source, all its rows including filtered ones, the current query, bundled sample photos, styles, fonts and licenses. Review the contents before sharing. Export again after making changes. Reloading discards in-memory edits.
+- **Export** downloads a standalone HTML document. It starts in the selected view, supports switching renderers and editing, and embeds the active page's source, all its rows including filtered ones, the current query, bundled sample photos, styles, fonts and licenses. Review the contents before sharing. Export again after making changes. Reloading a downloaded app discards in-memory edits.
+
+## Try the adaptive inventory
+
+Run `npm run build:canvas` and open `dist/canvas/Adaptive-Inventory.html` in a browser. Start wide to browse the photos. Choose **Auto**, select **Compare values**, then **Adapt to this task and window**. Prices line up in a table. Narrow the window to phone width to switch to a list. Edit a price and widen the window again to see the same change in the table.
+
+In the editor, start from **Adaptive layout…**. The recommendation uses your chosen task, available width, record count and photo coverage. The presentation shows its reason. Choose a specific layout to stop automatic switching. Export from the adaptive presentation to carry that behavior into the downloaded app.
+
+## Keep your work
+
+Open **File → Workspace files** or press **Cmd/Ctrl+S**.
+
+- **Download workspace** saves all pages, the active page and selected system as JSON. Search text and undo history stay in the session. Use this option in the offline editor at `dist/canvas/Subjective-C.html`.
+- **Enable autosave** in the hosted editor to save locally in this browser. Turning it off removes the browser copy. If another tab has saved changes, download your copy before reloading.
+- Open a JSON workspace or an exported app to add its pages. A fresh editor also offers **Replace starter pages** so a full backup fits. Import reads the embedded data without running scripts from the file. Limits are 4 MB per import, 40 pages per workspace and 50 records per page.
+- Open a comma-separated CSV with a header and up to 64 columns. Map the name and optional detail, amount and saved columns. Check the first record before importing. Amounts are nonnegative USD with up to nine whole digits and two decimal places. **Download page as CSV** includes filtered-out rows too.
 
 The canvas is a local collection editor. It does not generate arbitrary application logic, call an external model or sync with a database. Each system consumes the same compiler and planner as the comparison playground. [The runtime integration](../packages/runtime/README.md#system-collections) is independently importable.
 
