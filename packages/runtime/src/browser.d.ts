@@ -1,8 +1,10 @@
 import type { ActionContract, SubjectiveManifest, SubjectivePlan, SubjectiveVariant } from "@subjective-c/core";
 
 export type SubjectiveData = {
+  catalog?: SubjectiveData["items"];
   metrics?: Array<{ label: string; value: string; delta?: string }>;
   items?: Array<{
+    id?: string;
     name: string;
     status?: string;
     owner?: string;

@@ -53,6 +53,11 @@ try {
   const search = page.getByRole("searchbox");
   await search.fill("no-result-by-design");
   await page.getByText(/no matching places/i).waitFor();
+  await search.fill("Sotto Mare");
+  await page.getByRole("button", { name: "Open Sotto Mare" }).click();
+  await page.getByRole("dialog").getByText("Sotto Mare", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal((await snapshot()).visitor.intent, "outdoors");
   await search.fill("");
   await page.getByRole("button", { name: /open lands end coastal trail/i }).click();
   await page.getByRole("dialog").waitFor();

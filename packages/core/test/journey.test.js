@@ -29,3 +29,12 @@ test("provider output is a bounded immutable projection of the application catal
   assert.deepEqual(result.steps, ["family"]);
   assert.throws(() => result.steps.push("unknown"));
 });
+
+test("all six Orbit views feature canonical entries from the same catalog", () => {
+  const catalog = new Map(orbit.data.catalog.map(item => [item.name, item]));
+  assert.equal(catalog.size, orbit.data.catalog.length);
+  for (const { id } of config.intents) {
+    const layer = orbit.data.experiences[id] || orbit.data;
+    for (const item of layer.items) assert.equal(catalog.get(item.name), item);
+  }
+});

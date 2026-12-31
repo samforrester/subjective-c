@@ -3,7 +3,7 @@ const place = (name, neighborhood, category, description, tags, detail, icon = "
 });
 const signal = (text, tag) => ({ actor: "SF signal", text, time: "Live context", tag });
 
-export default {
+const orbit = {
   novelty: 0.78,
   devtools: true,
   inspectorOpen: false,
@@ -27,7 +27,7 @@ export default {
     items: [
       place("Lands End", "Outer Richmond", "Outside", "Cliffside paths, cypress, and a Pacific horizon that changes the scale of the day.", ["Trail", "Sunset", "Ocean"], "2.8 mi", "△"),
       place("North Beach after dinner", "North Beach", "Night walk", "Espresso, old neon, and a route that works better without an itinerary.", ["Italian", "Walk", "Late"], "3 stops", "◇"),
-      place("Tunnel Tops", "Presidio", "Open space", "A forgiving first move with bridge views and enough room for plans to change.", ["Views", "Easy", "Group"], "All afternoon", "⌁"),
+      place("Presidio Tunnel Tops", "Presidio", "Open space", "A forgiving first move with bridge views and enough room for plans to change.", ["Views", "Easy", "Group"], "All afternoon", "⌁"),
       place("The Interval", "Fort Mason", "Cocktails", "A waterfront room for curious drinks and conversations that can run long.", ["Cocktails", "Design", "Waterfront"], "Pier 2", "≈")
     ],
     activity: [signal("is keeping the whole city in play while it learns from this session", "Discover")],
@@ -65,3 +65,12 @@ export default {
     }
   }
 };
+
+// This example uses unique editorial names as keys. Prefer domain IDs in a live app.
+const layers = [orbit.data, ...Object.values(orbit.data.experiences)];
+const places = new Map(layers.flatMap(layer => layer.items.map(item => [item.name, item])));
+for (const layer of layers) {
+  layer.items = layer.items.map(item => places.get(item.name));
+}
+orbit.data.catalog = [...places.values()];
+export default orbit;

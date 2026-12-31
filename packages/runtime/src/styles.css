@@ -3436,3 +3436,5 @@ button.sc-row-arrow {
 @media (prefers-reduced-motion: reduce) {
   .sc-main > * { animation-delay: 0s; }
 }
+.sc-more-items { margin-top: 20px; border-top: 1px solid var(--sc-line); }
+.sc-more-items summary { padding: 16px 4px; cursor: pointer; color: var(--sc-text); font-weight: 650; }

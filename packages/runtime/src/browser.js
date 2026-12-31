@@ -456,8 +456,16 @@ function renderBoard(items) {
     </div>`;
 }
 
+function collectionItems(data) {
+  const featured = Array.isArray(data?.items) ? data.items : [];
+  if (!Array.isArray(data?.catalog)) return featured;
+  const keys = new Set(featured.map(item => item.id ?? item.name));
+  return [...featured, ...data.catalog.filter(item => !keys.has(item.id ?? item.name))];
+}
+
 function renderCollection(manifest, data, variant) {
   const items = Array.isArray(data.items) ? data.items : [];
+  const more = collectionItems(data).slice(items.length);
   const filter = getCapability(manifest, "filter");
   const search = getCapability(manifest, "search");
   const form = variant.composition.collection;
@@ -484,6 +492,10 @@ function renderCollection(manifest, data, variant) {
         </div>
       </header>
       ${body}
+      ${more.length ? `<details class="sc-more-items" data-sc-more>
+        <summary>Browse ${more.length} more ${escapeHtml(manifest.domain.plural.toLowerCase())}</summary>
+        <div class="sc-item-rows">${more.map((item, index) => renderItemRow(item, items.length + index)).join("")}</div>
+      </details>` : ""}
       <p class="sc-empty-state" hidden data-sc-empty>No matching ${escapeHtml(manifest.domain.plural.toLowerCase())}.</p>
     </section>`;
 }
@@ -792,6 +804,13 @@ function updateSearch(target, value) {
     entry.hidden = !matches;
     if (matches) visible += 1;
   }
+  const more = target.querySelector("[data-sc-more]");
+  if (more) {
+    if (query && !more.hasAttribute("data-was-open")) more.dataset.wasOpen = String(more.open);
+    more.hidden = Boolean(query && !more.querySelector("[data-searchable]:not([hidden])"));
+    more.open = query ? !more.hidden : more.dataset.wasOpen === "true";
+    if (!query) delete more.dataset.wasOpen;
+  }
   const empty = target.querySelector("[data-sc-empty]");
   if (empty) empty.hidden = visible > 0;
 }
@@ -843,7 +862,7 @@ export function hydrateSubjective(target, state, options = {}) {
 function bindSubjective(target, state, options = {}) {
 
   const callbacks = state.callbacks || {};
-  const items = Array.isArray(state.data?.items) ? state.data.items : [];
+  const items = collectionItems(state.data);
   const allowedActions = new Map((state.plan?.actions || state.manifest.capabilities || []).map((action) => [action.id, action]));
 
   target.onclick = async (event) => {
@@ -1059,7 +1078,7 @@ function bindSubjective(target, state, options = {}) {
       due: "Just added",
       tags: ["New"]
     };
-    callbacks.onDataChange?.({ ...state.data, items: [nextItem, ...items] });
+    callbacks.onDataChange?.({ ...state.data, items: [nextItem, ...(state.data?.items || [])] });
     createForm.closest("dialog")?.close();
   };
   createForm?.addEventListener("submit", createSubmitHandler);
