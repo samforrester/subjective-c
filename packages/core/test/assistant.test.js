@@ -4,7 +4,11 @@ import { createAssistantCatalog, createViewMemory } from "../src/index.js";
 
 test("memory requires consent, ranks recent votes, survives reload and forgets", () => {
   const data = new Map();
-  const store = { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) };
+  const store = {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+    removeItem: (k) => data.delete(k),
+  };
   const load = () => createViewMemory(store, "app", ["grid", "rows"]);
   const memory = load();
   memory.choose("grid");
@@ -21,9 +25,17 @@ test("memory requires consent, ranks recent votes, survives reload and forgets",
 });
 
 test("assistant sees only shared, unrestricted actions for the same product", () => {
-  const actions = [{ id: "search" }, { id: "edit", permission: "write" }, { id: "delete", destructive: true }, { id: "sort" }];
-  const plan = { manifestHash: "demo", actions, reachableCapabilities: actions.map(a => a.id) };
+  const actions = [
+    { id: "search" },
+    { id: "edit", permission: "write" },
+    { id: "delete", destructive: true },
+    { id: "sort" },
+  ];
+  const plan = { manifestHash: "demo", actions, reachableCapabilities: actions.map((a) => a.id) };
   const other = { ...plan, reachableCapabilities: ["search", "edit", "delete"] };
-  assert.deepEqual(createAssistantCatalog([plan, other], [], actions).intents.map(a => a.id), ["search"]);
+  assert.deepEqual(
+    createAssistantCatalog([plan, other], [], actions).intents.map((a) => a.id),
+    ["search"],
+  );
   assert.throws(() => createAssistantCatalog([plan, { ...other, manifestHash: "other" }], [], actions));
 });

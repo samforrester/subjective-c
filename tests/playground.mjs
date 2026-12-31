@@ -6,12 +6,14 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ||= fileURLToPath(new URL("../.cache/ms-pla
 const { chromium } = await import("@playwright/test");
 const { default: AxeBuilder } = await import("@axe-core/playwright");
 
-const server = playground({ propose: async ({ config, request }) => {
-  assert.ok(config.intents.every(i => !JSON.stringify(i).includes("Private")));
-  if (request === "reject") return { steps: ["unknown"] };
-  if (request === "delay") await new Promise(resolve => setTimeout(resolve, 300));
-  return { steps: ["expert", "search"] };
-}});
+const server = playground({
+  propose: async ({ config, request }) => {
+    assert.ok(config.intents.every((i) => !JSON.stringify(i).includes("Private")));
+    if (request === "reject") return { steps: ["unknown"] };
+    if (request === "delay") await new Promise((resolve) => setTimeout(resolve, 300));
+    return { steps: ["expert", "search"] };
+  },
+});
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const browser = await chromium.launch();
@@ -19,14 +21,18 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 1000
 const page = await context.newPage();
 page.setDefaultTimeout(5000);
 const errors = [];
-page.on("pageerror", e => errors.push(e.message));
-const click = selector => page.locator(selector).click();
+page.on("pageerror", (e) => errors.push(e.message));
+const click = (selector) => page.locator(selector).click();
 try {
   await page.goto("http://127.0.0.1:" + server.address().port);
   await page.waitForSelector("#expert table");
   const audit = await new AxeBuilder({ page }).analyze();
-  assert.deepEqual(audit.violations.map(v => [v.id, v.nodes[0].target]), []);
-  if (process.env.PLAYGROUND_SHOT) await page.screenshot({ path: process.env.PLAYGROUND_SHOT, fullPage: true });
+  assert.deepEqual(
+    audit.violations.map((v) => [v.id, v.nodes[0].target]),
+    [],
+  );
+  if (process.env.PLAYGROUND_SHOT)
+    await page.screenshot({ path: process.env.PLAYGROUND_SHOT, fullPage: true });
   await click("#expert .use");
   assert.equal(await page.evaluate(() => localStorage.length), 0);
   await click("#memory");
@@ -91,7 +97,9 @@ try {
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
-  console.log("✓ Playground consent, shared records, local and remote proposals, cancellation, mobile layout and axe");
+  console.log(
+    "✓ Playground consent, shared records, local and remote proposals, cancellation, mobile layout and axe",
+  );
 } finally {
   await browser.close();
   server.close();

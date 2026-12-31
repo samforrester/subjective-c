@@ -14,11 +14,17 @@ export function playground({ propose } = {}) {
       response.end(JSON.stringify(value));
     };
     response.setHeader("X-Content-Type-Options", "nosniff");
-    response.setHeader("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    );
     const path = request.url.split("?")[0].slice(1) || "index.html";
     if (path === "api/propose" && request.method === "POST" && propose) {
-      if (request.headers.origin !== "http://127.0.0.1:" + request.socket.localPort ||
-          request.headers["content-type"] !== "application/json") return send(403, null);
+      if (
+        request.headers.origin !== "http://127.0.0.1:" + request.socket.localPort ||
+        request.headers["content-type"] !== "application/json"
+      )
+        return send(403, null);
       let body = "";
       request.setEncoding("utf8");
       let config, goal;
@@ -31,23 +37,37 @@ export function playground({ propose } = {}) {
         goal = input.goal;
         if (typeof goal !== "string" || !goal.trim() || goal.length > 1024) return send(400, null);
         config = buildProduct(input.source).catalog;
-      } catch { return send(400, null); }
+      } catch {
+        return send(400, null);
+      }
       const controller = new AbortController();
       response.on("close", () => controller.abort());
       try {
-        const plan = await propose({ config, request: goal, abortSignal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
+        const plan = await propose({
+          config,
+          request: goal,
+          abortSignal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+        });
         return send(200, plan === null ? null : validateJourney(plan, config));
-      } catch { return send(502, null); }
+      } catch {
+        return send(502, null);
+      }
     }
     if (request.method !== "GET") return send(405, null);
     if (path === "api/settings") return send(200, { remote: Boolean(propose) });
-    const file = files.has(path) ? path : /^packages\/core\/src\/[a-z]+\.js$/.test(path) ? "../../" + path : null;
+    const file = files.has(path)
+      ? path
+      : /^packages\/core\/src\/[a-z]+\.js$/.test(path)
+        ? "../../" + path
+        : null;
     if (!file) return send(404, null);
     try {
       const content = await readFile(new URL(file, import.meta.url));
       response.writeHead(200, { "Content-Type": mime[path.split(".").pop()] + "; charset=utf-8" });
       response.end(content);
-    } catch { send(404, null); }
+    } catch {
+      send(404, null);
+    }
   });
 }
 
@@ -56,9 +76,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const model = !preview && process.env.SUBJECTIVE_MODEL;
   let propose;
   if (model) {
-    if (!process.env.AI_GATEWAY_API_KEY) throw new Error("Set AI_GATEWAY_API_KEY or unset SUBJECTIVE_MODEL to run locally.");
+    if (!process.env.AI_GATEWAY_API_KEY)
+      throw new Error("Set AI_GATEWAY_API_KEY or unset SUBJECTIVE_MODEL to run locally.");
     const { proposeJourney } = await import("../ai-sdk/propose.js");
-    propose = options => proposeJourney({ ...options, model });
+    propose = (options) => proposeJourney({ ...options, model });
   }
   const server = playground({ propose });
   server.listen(preview ? 3000 : Number(process.env.PORT ?? 4321), preview ? "0.0.0.0" : "127.0.0.1", () => {
