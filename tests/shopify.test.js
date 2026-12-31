@@ -365,3 +365,47 @@ test("Supplier purchase is separately enabled, tracked, deduplicated, and capped
   assert.equal(sent, 2);
   assert.equal(Object.keys(state.purchases).length, 2);
 });
+test("Untagged variants do not consume supplier funds and an ambiguous response pauses purchases", async () => {
+  const { api, v, cycle, state } = fixture();
+  v.product.tags = ["sc:buy"];
+  v.inventoryItem.id = "ii";
+  v.inventoryQuantity = 0;
+  api.catalog = async () => [
+    { ...item, id: "exclude", sku: "other", inventoryQuantity: 0 },
+    structuredClone(v),
+  ];
+  api.sales = async () => new Map([["exclude", Array(56).fill(15)]]);
+  const options = {
+    config: { ...config, forecast: objective, purchasing: { monthlyCents: 5000 } },
+    apply: true,
+    purchase: true,
+    supplier: { place: async (po) => ({ ...po, totalCents: 10000, status: "accepted" }) },
+  };
+  await assert.rejects(cycle(options), /acknowledgment/);
+  assert.equal(state.pending.type, "purchase");
+  assert.equal(state.pending.lines[0].variantId, "v");
+  await assert.rejects(cycle(options), /Unresolved/);
+});
+test("Admin sales, manual collection ordering and asynchronous completion use Shopify contracts", async () => {
+  const ops = [];
+  const client = admin({ SHOPIFY_SHOP: domain, SHOPIFY_ADMIN_TOKEN: "test" }, async (url, opts) => {
+    const { query, variables } = JSON.parse(opts.body);
+    const op = query.match(/(?:mutation|query)\s+(\w+)/)[1];
+    ops.push(op);
+    const connection = { nodes: [], pageInfo: { hasNextPage: false } };
+    if (op === "Sales") {
+      assert.match(variables.search, /2026-08-06T00:00:00.000Z/);
+      return Response.json({ data: { orders: connection } });
+    }
+    if (op === "Display")
+      return Response.json({ data: { collection: { sortOrder: "MANUAL", products: connection } } });
+    if (op === "Arrange")
+      return Response.json({ data: { collectionReorderProducts: { userErrors: [], job: { id: "job" } } } });
+    assert.equal(variables.id, "job");
+    return Response.json({ data: { job: { done: true } } });
+  });
+  assert.equal((await client.sales(clock)).size, 0);
+  assert.deepEqual(await client.collection("collection"), []);
+  await client.arrange("collection", [{ id: "p", newPosition: "0" }]);
+  assert.deepEqual(ops, ["Sales", "Display", "Arrange", "Progress"]);
+});

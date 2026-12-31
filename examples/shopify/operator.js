@@ -94,6 +94,7 @@ export async function run({
     throw Error("Purchasing requires policy, supplier and apply mode.");
   const month = new Date(now).toISOString().slice(0, 7);
   const history = rules.forecast ? await api.sales(now) : null;
+  if (rules.forecast && !(history instanceof Map)) throw Error("Missing sales history.");
   if (supplier) {
     for (const po of Object.values(state.purchases)) {
       if (["accepted", "shipped"].includes(po.status)) {
@@ -205,6 +206,20 @@ export async function run({
   const available = rules.purchasing
     ? Math.min(rules.budgetCents, Math.max(0, rules.purchasing.monthlyCents - spent))
     : rules.budgetCents;
+  if (rules.purchasing) {
+    const counts = new Map();
+    for (const r of rows) counts.set(r.sku, 1 + (counts.get(r.sku) || 0));
+    for (const r of rows) {
+      const v = variants[r.index];
+      const tagged = v.product.tags.includes("sc:buy");
+      r.buyable = tagged && Boolean(r.sku.trim() && counts.get(r.sku) === 1 && r.cost && v.inventoryItem.id);
+      if (tagged && !r.buyable)
+        report.exceptions.push({
+          id: r.id,
+          reason: "Purchasing requires a unique SKU, inventory ID and positive cost",
+        });
+    }
+  }
   const forecast = history
     ? direct(rows, history, { ...rules.forecast, target: rules.target }, available, inbound)
     : null;
@@ -280,19 +295,9 @@ export async function run({
       );
   }
   if (rules.purchasing) {
-    const counts = new Map();
-    for (const r of rows) counts.set(r.sku, 1 + (counts.get(r.sku) || 0));
     const lines = [];
     for (const r of report.reorder) {
       const variant = variants[r.index];
-      if (!variant.product.tags.includes("sc:buy")) continue;
-      if (!r.sku.trim() || counts.get(r.sku) !== 1 || !r.cost || !variant.inventoryItem.id) {
-        report.exceptions.push({
-          id: r.id,
-          reason: "Purchasing requires a unique SKU, inventory ID and positive cost",
-        });
-        continue;
-      }
       lines.push({
         variantId: r.id,
         inventoryItemId: variant.inventoryItem.id,

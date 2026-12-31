@@ -80,7 +80,13 @@ export function direct(rows, history, options, budget, incoming = new Map()) {
     .sort((a, b) => b.score - a.score || b.shortage - a.shortage || a.index - b.index);
   let remaining = budget;
   for (const r of ranked) {
-    if (r.cost === null || r.stock === null || (options.goal === "profit" && r.price <= r.cost)) continue;
+    if (
+      r.buyable === false ||
+      r.cost === null ||
+      r.stock === null ||
+      (options.goal === "profit" && r.price <= r.cost)
+    )
+      continue;
     r.order = r.cost === 0 ? r.shortage : Math.min(r.shortage, Math.floor(remaining / r.cost));
     remaining -= r.order * r.cost;
   }
