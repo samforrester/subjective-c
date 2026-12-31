@@ -8,6 +8,12 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ![Orbit running as a command-center interpretation with the Subjective C inspector open](docs/assets/orbit-preview.png)
 
+## Canvas
+
+[Open the Canvas guide](docs/CANVAS.md) to edit one collection through an Apple-style grouped list, Figma SDS cards and a Geist table. Run `npm ci`, then `npm run playground` and visit `/canvas`. Choose **Export** for a working offline HTML file.
+
+![Subjective C Canvas](docs/assets/canvas.png)
+
 ## Compare three live interfaces
 
 Run `npm ci` and `npm run playground` to compile a product brief into a guided grid, a mobile list and an expert table. Try `expert then search "brand"` in the assistant. Approve the two steps and see the table change. [The playground guide](examples/playground/README.md) covers your own data, opt-in memory and the optional model connection.
