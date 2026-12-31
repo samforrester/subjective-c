@@ -42,3 +42,4 @@ export { defineAction, defineComponent, defineComponentRegistry, defineComponent
 export { createDefaultComponentRegistry, createSubjectivePlan, validatePlan } from "./planner.js";
 export { diagnoseSubjective, formatDiagnostics } from "./diagnostics.js";
 export { createVisitorModel, normalizeAdaptationConfig, observeVisitorSignal, resolveAdaptiveData } from "./adaptation.js";
+export { journeySchema, planJourney, validateJourney } from "./journey.js";

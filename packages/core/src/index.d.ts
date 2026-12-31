@@ -202,3 +202,13 @@ export type SubjectiveInterpretation = Readonly<{
   activity: readonly string[];
 }>;
 export const SUBJECTIVE_INTERPRETATIONS: ReadonlyArray<SubjectiveInterpretation>;
+
+export type Journey = Readonly<{ steps: readonly string[] }>;
+export function planJourney(text: string, config: AdaptationConfig): Journey | null;
+export function validateJourney(value: unknown, config: AdaptationConfig): Journey;
+export function journeySchema(config: AdaptationConfig): {
+  type: "object";
+  additionalProperties: false;
+  required: ["steps"];
+  properties: { steps: { type: "array"; minItems: 1; maxItems: 5; items: { type: "string"; enum: string[] } } };
+};
