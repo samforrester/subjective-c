@@ -8,3 +8,6 @@ dist/
 !.env.example
 coverage/
 artifacts/
+
+.shopify-state/
+shopify.local.json

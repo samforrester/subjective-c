@@ -1,3 +1,4 @@
+import { admin, snapshot } from "../shopify/admin.js";
 import { canvasHTML } from "./canvas/bundle.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -8,7 +9,7 @@ import { buildProduct } from "./product.js";
 const files = new Set(["index.html", "app.js", "product.js", "styles.css"]);
 const mime = { js: "text/javascript", css: "text/css", html: "text/html" };
 
-export function playground({ propose } = {}) {
+export function playground({ propose, shopify } = {}) {
   return createServer(async (request, response) => {
     const send = (status, value) => {
       response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -20,13 +21,32 @@ export function playground({ propose } = {}) {
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     const path = request.url.split("?")[0].slice(1) || "index.html";
+    if (shopify && path === "api/shopify/snapshot") {
+      const host = "127.0.0.1:" + request.socket.localPort;
+      if (request.method !== "POST" || request.headers.host !== host ||
+          request.headers.origin !== "http://" + host || request.headers["content-type"] !== "application/json")
+        return send(403, null);
+      try {
+        const data = await snapshot(shopify);
+        try {
+          const last = JSON.parse(await readFile(".shopify-state/" + shopify.domain + "/report.json", "utf8"));
+          data.last = {at:last.at,apply:last.apply,actions:last.actions.length,exceptions:last.exceptions.length,
+            verified:last.actions.filter(a=>a.status==="verified").length,orders:last.orders.length,spend:last.spend};
+        } catch { /* A first sync has no operator history. */ }
+        return send(200, data);
+      } catch {
+        return send(502, {error:"Sync failed. Check Shopify credentials, scopes and USD store currency."});
+      }
+    }
     if ((path === "canvas" || path === "store") && request.method === "GET") {
       try {
-        const html = await canvasHTML(path === "store");
+        const live = shopify && path === "store";
+        const page = await canvasHTML(path === "store");
+        const html = live ? page.replace("<head>", '<head><meta name="shopify-sync" content="enabled">') : page;
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Content-Security-Policy":
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            (live ? "connect-src 'self'; " : "") + "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
           "Cache-Control": "no-store",
         });
         return response.end(html);
@@ -100,7 +120,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const { proposeJourney } = await import("../ai-sdk/propose.js");
     propose = (options) => proposeJourney({ ...options, model });
   }
-  const server = playground({ propose });
+  const shopify = !preview && process.env.SHOPIFY_SHOP ? admin(process.env) : undefined;
+  const server = playground({ propose, shopify });
   server.listen(preview ? 3000 : Number(process.env.PORT ?? 4321), preview ? "0.0.0.0" : "127.0.0.1", () => {
     console.log("Subjective C playground • http://127.0.0.1:" + server.address().port);
   });

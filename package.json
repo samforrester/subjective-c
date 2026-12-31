@@ -13,8 +13,8 @@
     "dev": "node packages/cli/bin/subjective.js dev examples/orbit",
     "inspect": "node packages/cli/bin/subjective.js inspect examples/orbit/app.subjective",
     "doctor": "node packages/cli/bin/subjective.js doctor examples/orbit",
-    "test": "node --test packages/core/test/*.test.js packages/runtime/test/*.test.js packages/react/test/*.test.js packages/cli/test/*.test.js",
-    "test:coverage": "node --experimental-test-coverage --test packages/core/test/*.test.js packages/runtime/test/*.test.js packages/react/test/*.test.js packages/cli/test/*.test.js",
+    "test": "node --test packages/core/test/*.test.js packages/runtime/test/*.test.js packages/react/test/*.test.js packages/cli/test/*.test.js tests/shopify.test.js",
+    "test:coverage": "node --experimental-test-coverage --test packages/core/test/*.test.js packages/runtime/test/*.test.js packages/react/test/*.test.js packages/cli/test/*.test.js tests/shopify.test.js",
     "test:semantics": "node scripts/check-reachability.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "browser:install": "node scripts/install-browser.mjs",
@@ -27,7 +27,8 @@
     "check": "npm test && npm run typecheck && npm run verify:contracts && npm run test:semantics && npm run build:example && npm run doctor",
     "release:check": "npm run check && npm run test:browser && npm run benchmark && npm run verify:release && npm run verify:install",
     "playground": "node examples/playground/server.js",
-    "build:canvas": "node scripts/build-canvas.mjs"
+    "build:canvas": "node scripts/build-canvas.mjs",
+    "shopify": "node examples/shopify/cli.js"
   },
   "engines": {
     "node": ">=20.11"

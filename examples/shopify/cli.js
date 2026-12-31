@@ -1,0 +1,54 @@
+import {mkdir,readFile,writeFile,rename,appendFile,unlink,open} from "node:fs/promises";
+import {setTimeout as sleep} from "node:timers/promises";
+import {admin} from "./admin.js";
+import {run} from "./operator.js";
+import {orders} from "../playground/store/catalog.js";
+
+const args=process.argv.slice(2);
+const api=admin(process.env);
+const root=".shopify-state/"+api.domain;
+const path=name=>root+"/"+name;
+const read=async(name,fallback)=>{
+  try{return JSON.parse(await readFile(name,"utf8"));}
+  catch(e){if(e.code==="ENOENT" && fallback!==undefined)return fallback;throw e;}
+};
+async function write(name,value){
+  const file=path(name);
+  await writeFile(file+".tmp",typeof value==="string"?value:JSON.stringify(value,null,2),{mode:0o600});
+  await rename(file+".tmp",file);
+}
+if(args[0]==="dispatch"){
+  if(!/^gid:\/\/shopify\/Order\/\d+$/.test(args[1]))throw Error("Pass a Shopify Order GID.");
+  await api.shop();
+  const order=await api.shipments(args[1]);
+  if(!order || order.fulfillmentOrders.pageInfo.hasNextPage) throw Error("Missing or oversized order.");
+  console.log(JSON.stringify(order.fulfillmentOrders.nodes.map(f=>({
+    orderId:order.id,id:f.id,updatedAt:f.updatedAt,dispatched:false,company:"",number:"",
+    lines:f.lineItems.nodes.filter(l=>l.remainingQuantity>0).map(l=>({id:l.id,quantity:l.remainingQuantity}))
+  })),null,2));
+}else{
+  const [filename,...flags]=args;
+  if(!filename || flags.some(f=>!["--apply","--watch"].includes(f))) throw Error("Usage: npm run shopify -- policy.json [--apply] [--watch]");
+  await mkdir(root,{recursive:true,mode:0o700});
+  async function cycle(){
+    const config=await read(filename);
+    const lock=await open(path("operator.lock"),"wx",0o600);
+    try{
+      const state=await read(path("state.json"),{});
+      const jobs=config.fulfillment?await read(path("dispatch.json"),[]):[];
+      const save=async(state,action)=>{
+        await write("state.json",state);
+        if(action)await appendFile(path("events.jsonl"),JSON.stringify({at:new Date().toISOString(),...action})+"\n",{mode:0o600});
+      };
+      const report=await run({api,config,apply:flags.includes("--apply"),state,jobs,save});
+      await write("report.json",report);
+      await write("reorder.csv",orders(report.reorder));
+      console.log(JSON.stringify({...report,orders:report.orders.length,reorder:report.reorder.length},null,2));
+    }finally{await lock.close();await unlink(path("operator.lock"));}
+  }
+  do{
+    await cycle();
+    if(!flags.includes("--watch"))break;
+    await sleep(15*60*1000);
+  }while(true);
+}

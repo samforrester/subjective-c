@@ -109,3 +109,9 @@ export function record(v,index){
     sku:v.sku || "",price:money(v.price),cost:unit?money(unit.amount):null,
     stock:v.inventoryItem.tracked?v.inventoryQuantity:null};
 }
+
+export async function snapshot(api){
+  await api.shop();
+  const rows=(await api.catalog()).filter(v=>v.product.status==="ACTIVE").map(record);
+  return {domain:api.domain,rows,at:new Date().toISOString()};
+}

@@ -8,6 +8,7 @@ import { catalog, plan, prices, orders, allocate } from "./catalog.js";
 const $ = (selector) => document.querySelector(selector);
 const money = (cents) =>
   cents === null ? "—" : (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const connected = !!document.querySelector('meta[name="shopify-sync"]');
 const sample = catalog(
   [
     "Handle,Title,Variant SKU,Variant Price,Cost per item,Variant Inventory Qty",
@@ -56,6 +57,7 @@ markup(
 <header><b><i>SC</i> Subjective C</b><span>Store</span><button id="load">${icon("Plus")} Import Shopify CSV</button><input type="file" accept=".csv" id="upload" hidden></header>
 <main>
 <div class="heading"><div><small id="source"></small><h1>Merchandising</h1></div><button id="export" class="dark"></button></div>
+${connected ? '<section class="shop-sync"><div><strong>Shopify Admin</strong><small id="snapshot-status">Load the active catalog to simulate changes locally.</small></div><button id="sync">Sync Shopify</button></section>' : ""}
 <div role="status" id="notice"></div>
 <section id="metrics" aria-label="Scenario totals"></section>
 <div class="layout"><article>
@@ -71,7 +73,7 @@ ${control("discount", "Markdown", 80, "%")}${control("margin", "Margin floor", 9
 <div id="impact"></div><div id="basket"></div>
 <div id="memory"></div>
 </aside></div>
-<footer>Local simulation · USD · Changes apply to all variants. Search only filters the view. No live Shopify connection.</footer>
+<footer>Local simulation · USD · Changes apply to all variants. Search only filters the view. Scenario controls never write to Shopify.</footer>
 </main>`,
 );
 function updateMemory() {
@@ -124,7 +126,7 @@ function render() {
     $("#" + key + "-value").textContent = el.value + el.dataset.unit;
   }
   $("#source").textContent =
-    data === sample ? "Studio Supply  /  Demo catalog" : "Shopify CSV  /  " + data.rows.length + " variants";
+    data === sample ? "Studio Supply  /  Demo catalog" : (data.domain || "Shopify CSV") + "  /  " + data.rows.length + " variants";
   const units = sum(changes, (r) => r.order || 0);
   const inventory = sum(changes, (r) => Math.max(0, r.stock) * r.next);
   const loss = sum(changes, (r) => Math.max(0, r.stock) * (r.price - r.next));
@@ -152,6 +154,7 @@ function render() {
         : `<table><thead><tr><th>Variant</th>${(restock ? ["Stock", "Order", "Cost"] : ["List", "Sale", "Margin"]).map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${slice.map(row).join("")}</tbody></table>`,
   );
   $("#export").textContent = restock ? "Download reorder CSV" : "Download product CSV";
+  $("#export").hidden=!!data.domain && !restock;
   $("#export").disabled = restock && !units;
   const limited = changes.filter((r) => r.reason).length;
   markup(
@@ -209,6 +212,7 @@ $("#root").addEventListener("click", (e) => {
         break;
       case "export": {
         const order = mode === "Replenish";
+        if (data.domain && !order) return;
         const csv = order ? orders(changes) : prices(data, changes);
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -234,25 +238,50 @@ for (const key of Object.keys(scenario))
     scenario[key] = +e.target.value;
     render();
   };
-$("#upload").onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  $("#load").disabled = true;
-  try {
-    if (file.size > 16000000) throw Error("Choose a CSV under 16 MB.");
-    data = catalog(await file.text());
+function loadCatalog(next) {
+    data = next;
     scenario = { discount: 0, margin: 0, target: 0 };
     $("#budget").value = "";
     $("#surplus").checked = false;
     cart.clear();
     page = 0;
     $("#query").value = query = "";
+
+}
+if (connected) $("#sync").onclick = async () => {
+  $("#sync").disabled = $("#load").disabled = true;
+  $("#notice").textContent = "Reading Shopify…";
+  try {
+    const response = await fetch("/api/shopify/snapshot", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    const result = await response.json();
+    if(!response.ok) throw Error(result?.error || "Open the local server at 127.0.0.1.");
+    loadCatalog(result);
+    const last=result.last;
+    $("#snapshot-status").textContent = "Synced " + new Date(result.at).toLocaleString() +
+      (last ? " · " + (last.apply ? "Operator" : "Dry run") + " " + new Date(last.at).toLocaleString() +
+        " · " + last.verified + "/" + last.actions + " verified · " + last.exceptions + " exceptions · " +
+        last.orders + " orders scanned · " + money(last.spend) + " planned purchases" : "");
+    $("#notice").textContent = "";
+    render();
+  } catch(error) { $("#notice").textContent = error.message; }
+  finally { $("#sync").disabled = $("#load").disabled = false; }
+};
+$("#upload").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if(connected) $("#sync").disabled = true;
+  $("#load").disabled = true;
+  try {
+    if (file.size > 16000000) throw Error("Choose a CSV under 16 MB.");
+    loadCatalog(catalog(await file.text()));
+    if (connected) $("#snapshot-status").textContent = "CSV in use. Sync again to return to Shopify.";
     $("#notice").textContent = "Loaded " + file.name + ". Adjust the scenario below.";
     render();
   } catch (error) {
     $("#notice").textContent = error.message;
   } finally {
     e.target.value = "";
+    if(connected) $("#sync").disabled = false;
     $("#load").disabled = false;
   }
 };
