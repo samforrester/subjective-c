@@ -511,3 +511,107 @@ select {
 .weekly span:nth-child(n + 5) {
   background: #236149;
 }
+.choices {
+  padding: 20px;
+  border-bottom: 1px solid #e6e6e2;
+}
+.decision-heading,
+.insight,
+.lenses {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.decision-heading span {
+  font-size: 12px;
+  color: #5c635c;
+}
+.options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.options button {
+  display: block;
+  text-align: left;
+  padding: 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.options button[aria-pressed="true"] {
+  background: #f1fae6;
+  border-color: #47804a;
+  box-shadow: inset 0 0 0 1px #47804a;
+}
+.options b {
+  display: block;
+  font-size: clamp(18px, 2vw, 24px);
+  letter-spacing: -0.6px;
+  font-weight: 550;
+  margin: 6px 0 0;
+}
+.options i,
+.options em {
+  display: block;
+  height: 5px;
+  border-radius: 10px;
+}
+.options i {
+  margin: 12px 0;
+  background: #e1e6dd;
+}
+.options em {
+  background: #658b6b;
+}
+.options [aria-pressed="true"] em {
+  background: #216741;
+}
+.lenses {
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: start;
+}
+.lenses button {
+  font-size: 12px;
+  padding: 6px 10px;
+  border: 0;
+}
+.lenses [aria-pressed="true"] {
+  background: #262c25;
+  color: white;
+}
+.insight p {
+  font-size: 13px;
+  color: #3c463b;
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+.insight button {
+  flex: none;
+}
+@media (max-width: 610px) {
+  .choices {
+    padding: 12px;
+  }
+  .options {
+    gap: 5px;
+  }
+  .options button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .options b {
+    font-size: 15px;
+  }
+  .options small {
+    font-size: 11px;
+  }
+  .lenses button {
+    padding: 6px;
+  }
+  .decision-heading {
+    align-items: start;
+  }
+}

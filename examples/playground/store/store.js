@@ -1,3 +1,4 @@
+import { decisionView } from "./decisions.js";
 import { demoSeries, calculate, trend } from "./forecast.js";
 import "./store.css";
 import DOMPurify from "dompurify";
@@ -43,6 +44,9 @@ try {
 } catch {
   memory = null;
 }
+let lens = "executive";
+const startForecast = location.hash === "#forecast" || !!document.querySelector('meta[name="open-forecast"]');
+if (startForecast) mode = "Forecast";
 const sum = (rows, fn) => rows.reduce((v, r) => v + fn(r), 0);
 const markup = (el, html) => el.replaceChildren(DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }));
 const image = (r) =>
@@ -64,7 +68,7 @@ ${connected ? '<section class="shop-sync"><div><strong>Shopify Admin</strong><sm
 <section id="metrics" aria-label="Scenario totals"></section>
 <div class="layout"><article>
 <nav>${modes.map((m) => `<button data-mode="${m}">${m}</button>`).join("")}</nav>
-<div id="forecast-note"></div>
+<div id="decision-panel"></div><div id="forecast-note"></div>
 <div id="shopper" hidden><label>Show first <select id="interest"><option value="featured">Featured</option><option value="price">Lowest price</option><option value="savings">Biggest savings</option><option value="related">Similar to my bag</option></select></label></div>
 <div class="filter"><input placeholder="Find a product or SKU" aria-label="Search variants" type="search" id="query"><span id="scope"></span></div>
 <div id="items"></div>
@@ -151,6 +155,7 @@ function render() {
             : Number.MAX_SAFE_INTEGER,
         )
       : null;
+  markup($("#decision-panel"), report ? decisionView(report, lens, money) : "");
   if (forecasting) {
     changes = report?.decisions ?? [];
     requested = sum(changes, (r) => r.shortage);
@@ -237,7 +242,7 @@ function render() {
     markup(
       $("#impact"),
       report
-        ? `<strong>${units} of ${requested} units funded</strong><p>Cover shows days of stock at the forecast sales rate. Higher priority variants use the budget first. Purchase recommendations here exclude incoming orders.</p>`
+        ? `<strong>${units} of ${requested} units funded</strong><p>Cover shows days of stock at the forecast sales rate. ${report.method === "exact" ? "Exact budget optimization." : report.method === "approximate" ? "Large catalog · approximate allocation." : "Lowest stock cover first."} This simulation excludes incoming orders.</p>`
         : "",
     );
   const bag = changes.filter((r) => cart.has(r.index));
@@ -252,7 +257,26 @@ function render() {
 $("#root").addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
-  const { mode: choice, add, minus } = button.dataset;
+  const { mode: choice, add, minus, plan: objective, lens: role, focusItem } = button.dataset;
+  if (objective || role) {
+    if (role) lens = role;
+    if (objective) {
+      $("#objective").value = objective;
+      page = 0;
+    }
+    render();
+    $(role ? '[data-lens="' + role + '"]' : '[data-plan="' + objective + '"]').focus({ preventScroll: true });
+    return;
+  }
+  if (focusItem !== undefined) {
+    const item = data.rows.find((r) => r.index === Number(focusItem));
+    $("#query").value = item.sku || item.name;
+    query = $("#query").value.toLowerCase();
+    page = 0;
+    render();
+    $("#query").focus();
+    return;
+  }
   if (choice) {
     mode = choice;
     page = 0;
@@ -294,7 +318,7 @@ $("#root").addEventListener("click", (e) => {
         scenario = { discount: 0, margin: 0, target: 0 };
         break;
       case "export": {
-        const order = mode === "Replenish";
+        const order = mode === "Replenish" || mode === "Forecast";
         if (data.domain && !order) return;
         const csv = order ? orders(changes) : prices(data, changes);
         const link = document.createElement("a");
@@ -331,6 +355,7 @@ function loadCatalog(next) {
   data = next;
   scenario = { discount: 0, margin: 0, target: 0 };
   $("#budget").value = "";
+  lens = "executive";
   $("#surplus").checked = false;
   cart.clear();
   page = 0;
@@ -400,4 +425,8 @@ $("#upload").onchange = async (e) => {
     $("#load").disabled = false;
   }
 };
+if (startForecast) {
+  $("#budget").value = "2000";
+  $("#objective").value = "profit";
+}
 render();

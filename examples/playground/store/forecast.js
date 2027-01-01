@@ -1,4 +1,4 @@
-import { direct } from "../../shopify/director.js";
+import { review } from "../../shopify/review.js";
 export function demoSeries(rows) {
   return new Map(
     rows.map((r, i) => {
@@ -28,7 +28,7 @@ export function calculate(rows, series, target, budget) {
     seasonPercent: +value("season"),
     target,
   };
-  return direct(
+  return review(
     rows.map((r) => ({ ...r, id: r.id ?? r.index })),
     series,
     options,

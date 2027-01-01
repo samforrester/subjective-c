@@ -41,7 +41,7 @@ const server = playground({
         price: "25.00",
         inventoryQuantity: 3,
         sku: "X",
-        inventoryItem: { tracked: true, unitCost: null },
+        inventoryItem: { tracked: true, unitCost: { amount: "10.00", currencyCode: "USD" } },
         product: { title: "Synced jacket", status: "ACTIVE", handle: "jacket" },
       },
     ],
@@ -68,7 +68,14 @@ try {
   await page.fill("#budget", "2000");
   await page.selectOption("#objective", "profit");
   assert.match(await page.innerText("#metrics"), /Gross profit/);
-  assert.match(await download(), /Studio headphones|Mirrorless camera|Running shoes/);
+  const orderPlan = await download();
+  assert.match(orderPlan, /Order units,Unit cost/);
+  assert.doesNotMatch(orderPlan, /NaN|undefined/);
+  assert.match(orderPlan, /Studio headphones|Mirrorless camera|Running shoes/);
+  await page.click('[data-lens="finance"]');
+  assert.match(await page.innerText(".insight"), /25%/);
+  await page.click('[data-plan="availability"]');
+  assert.equal(await page.inputValue("#objective"), "availability");
   await page.click("#remember");
   await view("Storefront");
   await page.reload();
@@ -83,6 +90,7 @@ try {
   assert.equal(await page.locator("#set-discount").inputValue(), "0");
   await view("Forecast");
   assert.equal(await page.locator("tbody td").nth(3).innerText(), "34");
+  assert.match(await download(), /Synced jacket,Large,3,31,10.00/);
   await view("Replenish");
   await page.locator("#set-target").press("End");
   assert.match(await download(), /Synced jacket/);
@@ -117,6 +125,13 @@ try {
     await view(mode);
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), mode);
   }
+  await page.goto(new URL("../dist/canvas/Forecast.html", import.meta.url).href);
+  await page.waitForSelector('[data-plan="profit"][aria-pressed=true]');
+  assert.equal(await page.inputValue("#budget"), "2000");
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.click('[data-lens="growth"]');
+  await page.click("[data-focus-item]");
+  assert.ok(await page.inputValue("#query"));
   await testShelf(browser);
   assert.deepEqual(errors, []);
   console.log("✓ Store memory, variant round trip, pricing, budget, cart and offline phone layout");
