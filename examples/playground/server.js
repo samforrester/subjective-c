@@ -1,3 +1,4 @@
+import { stageToday } from "../shopify/handoff.js";
 import { admin, snapshot } from "../shopify/admin.js";
 import { canvasHTML } from "./canvas/bundle.js";
 import { createServer } from "node:http";
@@ -9,7 +10,7 @@ import { buildProduct } from "./product.js";
 const files = new Set(["index.html", "app.js", "product.js", "styles.css"]);
 const mime = { js: "text/javascript", css: "text/css", html: "text/html" };
 
-export function playground({ propose, shopify } = {}) {
+export function playground({ propose, shopify, stage } = {}) {
   return createServer(async (request, response) => {
     const send = (status, value) => {
       response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -21,7 +22,11 @@ export function playground({ propose, shopify } = {}) {
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
     const path = request.url.split("?")[0].slice(1) || "index.html";
-    if (shopify && ["api/shopify/snapshot", "api/shopify/forecast"].includes(path)) {
+    if (
+      shopify &&
+      (["api/shopify/snapshot", "api/shopify/forecast"].includes(path) ||
+        (stage && path === "api/shopify/today"))
+    ) {
       const host = "127.0.0.1:" + request.socket.localPort;
       if (
         request.method !== "POST" ||
@@ -30,6 +35,22 @@ export function playground({ propose, shopify } = {}) {
         request.headers["content-type"] !== "application/json"
       )
         return send(403, null);
+      if (path === "api/shopify/today") {
+        let body = "";
+        request.setEncoding("utf8");
+        try {
+          for await (const chunk of request) {
+            body += chunk;
+            if (body.length > 4096) return send(413, null);
+          }
+          const input = JSON.parse(body);
+          if (input.shop !== shopify.domain) return send(400, null);
+          const { id } = await stage(input.brief);
+          return send(201, { id });
+        } catch {
+          return send(400, null);
+        }
+      }
       try {
         const data = await snapshot(shopify);
         if (path === "api/shopify/forecast") {
@@ -62,7 +83,11 @@ export function playground({ propose, shopify } = {}) {
         const live = shopify && path === "store";
         const page = await canvasHTML(path === "store");
         const html = live
-          ? page.replace("<head>", '<head><meta name="shopify-sync" content="enabled">')
+          ? page.replace(
+              "<head>",
+              '<head><meta name="shopify-sync" content="enabled">' +
+                (stage ? '<meta name="today-handoff" content="enabled">' : ""),
+            )
           : page;
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
@@ -143,7 +168,15 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     propose = (options) => proposeJourney({ ...options, model });
   }
   const shopify = !preview && process.env.SHOPIFY_SHOP ? admin(process.env) : undefined;
-  const server = playground({ propose, shopify });
+  const stage =
+    shopify && process.env.SHOPIFY_TODAY === "1"
+      ? async (brief) => {
+          const result = await stageToday(".shopify-state/" + shopify.domain, shopify.domain, brief);
+          console.log("Today workflow", shopify.domain, JSON.stringify(result.steps), "--today=" + result.id);
+          return result;
+        }
+      : undefined;
+  const server = playground({ propose, shopify, stage });
   server.listen(preview ? 3000 : Number(process.env.PORT ?? 4321), preview ? "0.0.0.0" : "127.0.0.1", () => {
     console.log("Subjective C playground • http://127.0.0.1:" + server.address().port);
   });
