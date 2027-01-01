@@ -511,3 +511,39 @@ test("Projection memory scores the correct 28-day cohort once, even after downti
     start: original,
   });
 });
+
+import { listen, signals } from "../examples/shopify/events.js";
+import { createHmac } from "node:crypto";
+test("Signed Shopify notifications only wake the operator once per payload", async () => {
+  let wakes = 0;
+  const secret = "fixture";
+  const server = await listen({ domain, secret, port: 0, notify: () => wakes++ });
+  try {
+    const body = '{"id":42}';
+    const signature = createHmac("sha256", secret).update(body).digest("base64");
+    const send = (data, shop = domain) =>
+      fetch("http://127.0.0.1:" + server.address().port + "/events/shopify", {
+        method: "POST",
+        headers: {
+          "x-shopify-shop-domain": shop,
+          "x-shopify-topic": "orders/paid",
+          "x-shopify-hmac-sha256": signature,
+        },
+        body: data,
+      });
+    assert.equal((await send(body + " ")).status, 401);
+    assert.equal((await send(body, "other.myshopify.com")).status, 403);
+    assert.equal((await send(body)).status, 200);
+    assert.equal((await send(body)).status, 200);
+    assert.equal(wakes, 1);
+    const events = signals();
+    events.notify();
+    events.notify();
+    await events.wait(1000, 1);
+    const waiting = events.wait(1000, 1);
+    setTimeout(events.notify, 5);
+    await waiting;
+  } finally {
+    server.close();
+  }
+});
