@@ -1,6 +1,6 @@
 {% assign shelf_collection = section.settings.collection %}
 {% if shelf_collection != blank %}
-  <subjective-shelf class="sc-shelf" data-shelf="{{ section.id | escape }}">
+  <subjective-shelf class="sc-shelf" data-shelf="{{ section.id | escape }}" data-experiment="{{ section.settings.experiment | escape }}">
     <div class="sc-shelf__heading">
       <h2>{{ section.settings.heading | default: shelf_collection.title | escape }}</h2>
       <div data-controls hidden>
@@ -81,6 +81,40 @@
             remember.checked=choice!==null;
             if ([...priority.options].some(o=>o.value===choice)) priority.value=choice;
           } catch { remember.disabled=true; }
+          // Test one default per browser session. A saved choice always wins.
+          const test=this.dataset.experiment;
+          const consent=()=>window.Shopify?.customerPrivacy?.analyticsProcessingAllowed?.()===true;
+          if (!remember.checked && ['price','saving'].includes(test) && !window.Shopify?.designMode && consent()) {
+            try {
+              const groupKey=key+':trial:'+test;
+              let group=sessionStorage.getItem(groupKey);
+              if (!['featured',test].includes(group)) {
+                group=Math.random()<0.5?'featured':test;
+                sessionStorage.setItem(groupKey,group);
+              }
+              priority.value=group;
+              const publish=event=>{
+                if(!consent())return;
+                const payload={section:this.dataset.shelf,test,group,event,sort:priority.value};
+                window.Shopify?.analytics?.publish?.('subjective_shelf',payload);
+              };
+              let viewed=false;
+              const view=()=>{if(!viewed){viewed=true;publish('view');}};
+              if ('IntersectionObserver' in window) {
+                const observer=new IntersectionObserver(entries=>{
+                  if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();view();}
+                });
+                observer.observe(list);
+              } else view();
+              const click=e=>{
+                if(!e.target.closest('a'))return;
+                list.removeEventListener('click',click);
+                view();
+                publish('click');
+              };
+              list.addEventListener('click',click);
+            } catch { priority.value='featured'; }
+          }
           function arrange() {
             const score=({dataset:d})=>priority.value==='price'?-Number(d.price):
               priority.value==='saving'?Number(d.saving):priority.value==='related'?Number(d.related):0;
@@ -111,6 +145,11 @@
   "settings":[
     {"type":"text","id":"heading","label":"Heading"},
     {"type":"collection","id":"collection","label":"Collection"},
+    {"type":"select","id":"experiment","label":"Test the default order","default":"off","options":[
+      {"value":"off","label":"Off"},
+      {"value":"price","label":"Featured vs lowest price"},
+      {"value":"saving","label":"Featured vs biggest savings"}
+    ]},
     {"type":"range","id":"limit","label":"Products","min":4,"max":24,"step":1,"default":12}
   ],
   "presets":[{"name":"Subjective shelf"}]

@@ -10,6 +10,8 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ## Store
 
+[Compare three buying plans](http://127.0.0.1:4321/store#forecast) after starting the playground. Try a $2,000 scenario, test a 25% decline in demand, and download the selected reorder list. The [decision guide](docs/COMMERCE.md#review-five-perspectives) covers the offline version, outcome tracking and optional five-tool AI brief.
+
 [Forecast demand and personalize a Shopify storefront](docs/COMMERCE.md). Open **Forecast** in Store to model a buying budget with eight weeks of demo sales. Change the objective or lead time and download the resulting order plan. The operator also supports manual collection ranking and an optional supplier gateway.
 
 [Connect Shopify and run the operator](docs/SHOPIFY.md) to sync an active USD catalog, automate tagged pricing and restoration, allocate a buying budget, review orders, and post warehouse-confirmed shipments and receipts. Run a dry cycle with `npm run shopify -- shopify.local.json`. Live writes require the corresponding policy settings and `--apply`.

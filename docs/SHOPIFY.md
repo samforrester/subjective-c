@@ -52,6 +52,12 @@ Each cycle reloads the policy and queues, checks shop identity and prepares an o
 - **Replenishment** uses aggregate tracked quantities and unit costs for active products. The operator allocates the budget in cents per plan, starting with the lowest stock. Outstanding lines in the local purchase ledger reduce future needs. Supplier ordering requires the separate purchasing configuration and explicit purchase flag.
 - **Orders** records payment, fulfillment and risk exceptions for review. Dispatch requires a paid, open, non-test order with an ACCEPT recommendation and an eligible fulfillment order. Incomplete risk data stays in review.
 
+## Wake the operator from Shopify events
+
+To refresh between scheduled cycles, set `SHOPIFY_WEBHOOK_PORT` to a free local port and `SHOPIFY_WEBHOOK_SECRET` to the app signing secret. Use `--watch` and forward only `POST /events/shopify` from an HTTPS endpoint to this loopback listener. Preserve the raw body, Shopify HMAC, topic and shop domain headers. Subscribe to any of `orders/paid`, `orders/cancelled`, `refunds/create` and `inventory_levels/update`. Do not expose the playground.
+
+The listener verifies the signature, remembers up to 4,096 payload digests in memory and discards the body. Events request a fresh read. Bursts coalesce and cycles start at least one minute after the previous cycle completes. The 15-minute polling fallback still runs when quiet. Events can increase how often enabled policies execute. Test without write flags first.
+
 ## Connect warehouse events
 
 Use the private directory `.shopify-state/<shop>.myshopify.com/`. Have your warehouse adapter replace each JSON array atomically after confirming the physical event. Missing files mean empty queues. A dry run proposes receipts without changing the catalog used for that run's pricing.

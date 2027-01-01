@@ -292,7 +292,9 @@ test("Changing objectives reallocates a finite budget and inbound reduces shorta
   const result = (goal) => direct(rows, history, { ...objective, goal }, 450, new Map([["a", 5]]));
   assert.equal(result("profit").decisions[1].order, 3);
   assert.equal(result("availability").decisions[1].order, 3);
-  assert.equal(result("revenue").decisions[0].order, 1);
+  // Three $3 sales now beat one $5 sale.
+  assert.equal(result("revenue").decisions[0].order, 0);
+  assert.equal(result("revenue").totals.addedRevenue, 900);
   assert.equal(result("revenue").decisions[0].shortage, 3);
   assert.equal(result("revenue").totals.grossProfit, 100);
 });
@@ -374,7 +376,11 @@ test("Untagged variants do not consume supplier funds and an ambiguous response 
     { ...item, id: "exclude", sku: "other", inventoryQuantity: 0 },
     structuredClone(v),
   ];
-  api.sales = async () => new Map([["exclude", Array(56).fill(15)]]);
+  api.sales = async () =>
+    new Map([
+      ["exclude", Array(56).fill(15)],
+      ["v", Array(56).fill(1)],
+    ]);
   const options = {
     config: { ...config, forecast: objective, purchasing: { monthlyCents: 5000 } },
     apply: true,
@@ -408,4 +414,136 @@ test("Admin sales, manual collection ordering and asynchronous completion use Sh
   assert.deepEqual(await client.collection("collection"), []);
   await client.arrange("collection", [{ id: "p", newPosition: "0" }]);
   assert.deepEqual(ops, ["Sales", "Display", "Arrange", "Progress"]);
+});
+
+test("A $100 budget buys ten $20 margins instead of one $60 margin", () => {
+  const rows = [
+    { id: "a", price: 16000, cost: 10000, stock: 0 },
+    { id: "b", price: 3000, cost: 1000, stock: 0 },
+  ];
+  const result = direct(
+    rows,
+    new Map(rows.map((r) => [r.id, Array(56).fill(1)])),
+    { ...objective, goal: "profit" },
+    10000,
+  );
+  assert.equal(result.method, "exact");
+  assert.deepEqual(
+    result.decisions.map((r) => r.order),
+    [0, 10],
+  );
+  assert.equal(result.totals.addedProfit, 20000);
+  assert.equal(result.totals.spend, 10000);
+});
+import { allocateOrders } from "../examples/shopify/allocate.js";
+test("Bounded purchases agree with exhaustive enumeration across 250 mixed catalogs", () => {
+  let seed = 173;
+  const rand = (n) => (seed = (seed * 16807) % 2147483647) % n;
+  for (let i = 0; i < 250; i++) {
+    const budget = rand(100);
+    const rows = Array.from({ length: 4 }, () => ({
+      cost: rand(30),
+      price: rand(55),
+      stock: 0,
+      sellable: rand(6),
+      shortage: rand(6),
+    }));
+    const goal = i % 2 ? "profit" : "revenue";
+    const value = (r) => r.price - (goal === "profit" ? r.cost : 0);
+    function optimum(j, remaining) {
+      if (j === rows.length) return 0;
+      const r = rows[j];
+      let best = 0;
+      for (let n = 0; n <= Math.min(r.shortage, r.sellable) && r.cost * n <= remaining; n++)
+        best = Math.max(best, n * value(r) + optimum(j + 1, remaining - r.cost * n));
+      return best;
+    }
+    assert.equal(allocateOrders(rows, goal, budget), "exact");
+    assert.ok(rows.every((r) => r.order <= Math.min(r.sellable, r.shortage)));
+    assert.ok(rows.reduce((n, r) => n + r.order * r.cost, 0) <= budget);
+    assert.equal(
+      rows.reduce((n, r) => n + r.order * value(r), 0),
+      optimum(0, budget),
+    );
+  }
+});
+test("Large cent capacities declare an approximation and keep spending bounded", () => {
+  const rows = [900001, 700000].map((cost) => ({ stock: 0, cost, price: 1800000, shortage: 3, sellable: 3 }));
+  assert.equal(allocateOrders(rows, "profit", 2300000), "approximate");
+  assert.ok(rows.reduce((n, r) => n + r.order * r.cost, 0) <= 2300000);
+});
+
+import { review, learn } from "../examples/shopify/review.js";
+test("Reviews compare three policies, stress the original purchases and keep identifying data out of tools", () => {
+  const rows = [
+    {
+      id: "merchant-product",
+      index: 0,
+      name: "Secret item",
+      sku: "PRIVATE",
+      stock: 0,
+      cost: 200,
+      price: 500,
+    },
+  ];
+  const history = new Map([[rows[0].id, Array(56).fill(1)]]);
+  const r = review(rows, history, { ...objective, goal: "profit", leadDays: 28, bufferDays: 0 }, 10000);
+  assert.equal(r.tools.executive.plans.length, 3);
+  assert.equal(r.tools.finance.downside.unsold, 7);
+  assert.equal(r.tools.finance.downside.profit, 6300);
+  assert.equal(r.tools.merchandising.first, 0);
+  assert.doesNotMatch(JSON.stringify(r.tools), /merchant-product|Secret|PRIVATE/);
+});
+test("Projection memory scores the correct 28-day cohort once, even after downtime", () => {
+  const memory = {};
+  const day = 86400000;
+  const rows = [{ id: "a", month: 42 }];
+  assert.equal(learn(memory, clock, new Map(), rows), null);
+  const original = memory.start;
+  assert.equal(learn(memory, clock + 20 * day, new Map(), rows), null);
+  const sales = new Map([
+    ["a", Array.from({ length: 56 }, (_, i) => (i >= 25 && i < 53 ? 1 : 5))],
+    ["b", Array(56).fill(100)],
+  ]);
+  assert.deepEqual(learn(memory, clock + 31 * day, sales, rows), {
+    predicted: 42,
+    observed: 28,
+    start: original,
+  });
+});
+
+import { listen, signals } from "../examples/shopify/events.js";
+import { createHmac } from "node:crypto";
+test("Signed Shopify notifications only wake the operator once per payload", async () => {
+  let wakes = 0;
+  const secret = "fixture";
+  const server = await listen({ domain, secret, port: 0, notify: () => wakes++ });
+  try {
+    const body = '{"id":42}';
+    const signature = createHmac("sha256", secret).update(body).digest("base64");
+    const send = (data, shop = domain) =>
+      fetch("http://127.0.0.1:" + server.address().port + "/events/shopify", {
+        method: "POST",
+        headers: {
+          "x-shopify-shop-domain": shop,
+          "x-shopify-topic": "orders/paid",
+          "x-shopify-hmac-sha256": signature,
+        },
+        body: data,
+      });
+    assert.equal((await send(body + " ")).status, 401);
+    assert.equal((await send(body, "other.myshopify.com")).status, 403);
+    assert.equal((await send(body)).status, 200);
+    assert.equal((await send(body)).status, 200);
+    assert.equal(wakes, 1);
+    const events = signals();
+    events.notify();
+    events.notify();
+    await events.wait(1000, 1);
+    const waiting = events.wait(1000, 1);
+    setTimeout(events.notify, 5);
+    await waiting;
+  } finally {
+    server.close();
+  }
 });

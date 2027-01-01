@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { settings, direct, merchandising } from "./director.js";
+import { review, learn } from "./review.js";
+import { settings, merchandising } from "./director.js";
 import { confirmation, pipeline } from "./supplier.js";
 import { isDeepStrictEqual as same } from "node:util";
 import { record } from "./admin.js";
@@ -221,7 +222,7 @@ export async function run({
     }
   }
   const forecast = history
-    ? direct(rows, history, { ...rules.forecast, target: rules.target }, available, inbound)
+    ? review(rows, history, { ...rules.forecast, target: rules.target }, available, inbound)
     : null;
   const restock =
     forecast?.decisions ??
@@ -232,7 +233,15 @@ export async function run({
       })),
       available,
     );
-  if (forecast) report.forecast = { ...forecast, goal: rules.forecast.goal };
+  if (forecast) {
+    report.forecast = forecast;
+    const memory = structuredClone(state.outcomes ?? {});
+    forecast.tools.executive.previous = learn(memory, now, history, forecast.decisions);
+    if (apply && memory.start !== state.outcomes?.start) {
+      state.outcomes = memory;
+      await save(state);
+    }
+  }
   report.reorder = restock.filter((r) => r.order > 0);
   report.spend = report.reorder.reduce((n, r) => n + r.order * r.cost, 0);
   for (const r of rows) {

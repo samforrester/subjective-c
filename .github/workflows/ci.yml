@@ -38,3 +38,5 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: .cache/ms-playwright
       - run: npm run test:browser
+      - run: npm ci --prefix examples/ai-sdk
+      - run: npm test --prefix examples/ai-sdk
