@@ -10,6 +10,8 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ## Store
 
+[Run Today through the Shopify operator](docs/SHOPIFY.md#run-today-with-the-operator). Use a policy brief or stage a completed workflow with `SHOPIFY_TODAY=1 npm run playground`. The operator tests demand windows per SKU, compares buying strategies and runs enabled operations against fresh Shopify data.
+
 Open [Today](http://127.0.0.1:4321/store#today) in the playground or open `dist/canvas/Today.html` after `npm run build:canvas`. Switch between Owner, Buyer, Finance and Growth. Try **Maximize profit with $1,500 then check stock then preview storefront**. [Load your own daily sales](docs/COMMERCE.md#today) to run the same simulation offline.
 
 [Compare three buying plans](http://127.0.0.1:4321/store#forecast) after starting the playground. Try a $2,000 scenario, test a 25% decline in demand, and download the selected reorder list. The [decision guide](docs/COMMERCE.md#review-five-perspectives) covers the offline version, outcome tracking and optional five-tool AI brief.

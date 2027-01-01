@@ -1,3 +1,4 @@
+import { readToday } from "./handoff.js";
 import { supplier } from "./supplier.js";
 import { mkdir, readFile, writeFile, rename, appendFile, unlink, open } from "node:fs/promises";
 import { listen, signals } from "./events.js";
@@ -48,17 +49,27 @@ if (args[0] === "dispatch") {
   );
 } else {
   const [filename, ...flags] = args;
-  if (!filename || flags.some((f) => !["--apply", "--watch", "--purchase", "--brief"].includes(f)))
+  const staged = flags.filter((f) => f.startsWith("--today="));
+  if (
+    !filename ||
+    staged.length > 1 ||
+    flags.some((f) => !["--apply", "--watch", "--purchase", "--brief", ...staged].includes(f))
+  )
     throw Error(
-      "Usage: npm run shopify -- policy.json [--apply] [--watch] [--purchase] or policy.json --brief",
+      "Usage: npm run shopify -- policy.json [--apply] [--watch] [--purchase] [--today=<id>] or policy.json --brief",
     );
   const advise = flags.includes("--brief");
   if (advise && (flags.length !== 1 || !process.env.SUBJECTIVE_MODEL || !process.env.AI_GATEWAY_API_KEY))
     throw Error("Run --brief alone with SUBJECTIVE_MODEL and AI_GATEWAY_API_KEY configured.");
   const advisor = advise ? await import("../ai-sdk/brief.js") : null;
+  const workflow = staged.length ? await readToday(root, api.domain, staged[0].slice(8)) : undefined;
   await mkdir(root, { recursive: true, mode: 0o700 });
   async function cycle() {
     const config = await read(filename);
+    if (workflow !== undefined) {
+      if (config.today !== undefined) throw Error("Choose either policy.today or --today=<id>.");
+      config.today = workflow;
+    }
     if (advise && !config.forecast) throw Error("A brief requires a forecast policy.");
     const lock = await open(path("operator.lock"), "wx", 0o600);
     try {
@@ -70,7 +81,7 @@ if (args[0] === "dispatch") {
         if (action)
           await appendFile(
             path("events.jsonl"),
-            JSON.stringify({ at: new Date().toISOString(), ...action }) + "\n",
+            JSON.stringify({ at: new Date().toISOString(), ...action, workflow: staged[0]?.slice(8) }) + "\n",
             { mode: 0o600 },
           );
       };
@@ -85,6 +96,7 @@ if (args[0] === "dispatch") {
         receipts,
         save,
       });
+      if (workflow !== undefined) report.today.id = staged[0].slice(8);
       if (advise)
         report.brief = await advisor.brief({
           model: process.env.SUBJECTIVE_MODEL,

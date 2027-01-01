@@ -18,12 +18,16 @@ function stress(decisions, multiplier) {
   return { profit, unsold };
 }
 
-export function review(rows, history, options, budget, incoming) {
+export function recommend(plans) {
+  return plans.slice().sort((a, b) => b.profit - a.profit || a.spend - b.spend)[0];
+}
+
+export function review(rows, history, options, budget, incoming, choose) {
   const variants = goals.map((goal) => ({
     goal,
     ...direct(rows, history, { ...options, goal }, budget, incoming),
   }));
-  const selected = variants.find((v) => v.goal === options.goal);
+
   const plans = variants.map(({ goal, method, totals, decisions }) => ({
     goal,
     method,
@@ -34,6 +38,8 @@ export function review(rows, history, options, budget, incoming) {
     unfunded: totals.unfunded,
     downside: stress(decisions, 0.75),
   }));
+  const goal = choose ? choose(plans, options.goal) : options.goal;
+  const selected = variants.find((v) => v.goal === goal);
   const { decisions } = selected;
   const feature = decisions
     .filter((r) => r.stock > r.lead && r.cost !== null && r.price > r.cost && r.daily > 0)
@@ -43,7 +49,7 @@ export function review(rows, history, options, budget, incoming) {
     .sort((a, b) => a.cover - b.cover || b.daily - a.daily);
   const unknown = decisions.filter((r) => r.stock === null || r.cost === null).length;
   const tools = {
-    executive: { selected: options.goal, plans },
+    executive: { selected: goal, plans },
     finance: {
       limit: budget === Number.MAX_SAFE_INTEGER ? null : budget,
       unknown,

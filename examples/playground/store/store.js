@@ -201,10 +201,27 @@ document.addEventListener("keydown", (e) => {
     $("#route-text").focus();
   }
 });
+// A completed simulation can stage intent only. The CLI chooses the workflow
+// separately and recomputes decisions from Shopify, never browser inventory.
+function stageWorkflow(brief) {
+  if (!connected || !data.domain || historyDate || !document.querySelector('meta[name="today-handoff"]'))
+    return;
+  fetch("/api/shopify/today", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    keepalive: true,
+    body: JSON.stringify({ shop: data.domain, brief }),
+  })
+    .then(async (response) => {
+      if (!response.ok) throw Error("Unable to stage workflow");
+      console.info("Shopify operator --today=" + (await response.json()).id);
+    })
+    .catch(() => console.warn("Today workflow was not staged."));
+}
 function navigate(action) {
   if (action === "dismiss") return clearDraft();
   if (action === "start" && draft) {
-    route = { steps: draft, before: [] };
+    route = { steps: draft, before: [], brief: $("#route-text").value };
     clearDraft();
     applyStep(0);
   } else if (route) {
@@ -215,7 +232,10 @@ function navigate(action) {
       restore(route.before[route.at]);
       route.at--;
     } else if (action === "next" && route.at + 1 < route.steps.length) applyStep(route.at + 1);
-    else if (action === "next") route = null;
+    else if (action === "next") {
+      stageWorkflow(route.brief);
+      route = null;
+    }
   }
   render();
   const target = $("#itinerary [data-route=next]") ?? $("nav [aria-pressed=true]");

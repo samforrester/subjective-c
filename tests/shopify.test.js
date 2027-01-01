@@ -547,3 +547,182 @@ test("Signed Shopify notifications only wake the operator once per payload", asy
     server.close();
   }
 });
+
+import { choosePlan, tuneHistory } from "../examples/shopify/today.js";
+test("Today adapts a sustained trend without replacing observed outcomes or sparse history", () => {
+  const growing = Array.from({ length: 56 }, (_, i) => Math.floor(i / 7) + 1);
+  const sparse = growing.map((n) => Number(n === 8));
+  const history = new Map([
+    ["v", growing],
+    ["s", sparse],
+  ]);
+  const { tuned, changes } = tuneHistory([{ id: "v" }, { id: "s" }], history);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].wins, 4);
+  assert.equal(tuned.get("v")[0], 7);
+  assert.equal(history.get("v")[0], 1);
+  assert.deepEqual(tuned.get("s"), sparse);
+  const plans = [
+    { goal: "profit", profit: 1000, downside: { profit: 20 } },
+    { goal: "availability", profit: 900, downside: { profit: 500 } },
+  ];
+  assert.equal(choosePlan("owner", plans), "profit");
+  assert.equal(choosePlan("downside", plans), "availability");
+});
+test("Today refuses policy conflicts before any operator activity", async () => {
+  const { cycle, api } = fixture();
+  let reads = 0;
+  api.shop = async () => {
+    reads++;
+    return { id: "store" };
+  };
+  for (const today of [
+    "profit $161",
+    "check stock target 1",
+    "30% off surplus",
+    "10% off",
+    "sale margin 20%",
+    "profit then revenue",
+    "publish storefront",
+    "profit then check stock budget 80 then today $90",
+  ]) {
+    await assert.rejects(cycle({ config: { ...config, forecast: objective, today }, apply: true }));
+  }
+  assert.equal(reads, 0);
+});
+test("Today applies one cycle across warehouse, pricing, collection and supplier then reconciles inbound stock", async () => {
+  const { api, cycle, v, writes, state } = fixture();
+  const low = structuredClone(item);
+  low.id = "empty";
+  low.sku = "empty";
+  low.inventoryQuantity = 0;
+  low.product.id = "sold";
+  low.product.tags = ["sc:buy"];
+  low.inventoryItem.id = "ii2";
+  v.inventoryItem.id = "ii1";
+  api.catalog = async () => structuredClone([v, low]);
+  api.variant = async (id) => structuredClone(id === v.id ? v : low);
+  api.sales = async () =>
+    new Map([
+      ["v", Array(56).fill(1)],
+      ["empty", Array(56).fill(2)],
+    ]);
+  api.receive = async (receipt) => {
+    v.inventoryQuantity += receipt.units;
+    writes.push("received");
+  };
+  let collection = ["sold", "p"],
+    placed;
+  api.collection = async () => collection.slice();
+  api.arrange = async (_, moves) => {
+    assert.deepEqual(moves, [{ id: "p", newPosition: "0" }]);
+    collection.reverse();
+  };
+  const gateway = {
+    place: async (po) => {
+      placed = po;
+      return { ...po, status: "accepted" };
+    },
+    track: async () => ({ ...placed, status: "shipped" }),
+  };
+  const rules = {
+    ...config,
+    forecast: objective,
+    receiving: true,
+    collection: "gid://shopify/Collection/1",
+    purchasing: { monthlyCents: 10000 },
+    today:
+      "Maximize profit with $100 then check stock then 10% off surplus only then find a product to feature then preview storefront",
+  };
+  const options = {
+    config: rules,
+    jobs: [job],
+    receipts: [
+      {
+        id: "00000000-0000-0000-0000-000000000001",
+        inventoryItemId: "ii1",
+        locationId: "gid://shopify/Location/1",
+        confirmed: true,
+        units: 3,
+      },
+    ],
+    supplier: gateway,
+    now: clock,
+  };
+  const dry = await cycle(options);
+  assert.equal(dry.actions.length, 5);
+  assert.ok(dry.actions.every((a) => a.status === "proposed"));
+  assert.deepEqual(writes, []);
+  const live = await cycle({ ...options, apply: true, purchase: true });
+  assert.deepEqual(
+    live.actions.map((a) => a.type),
+    ["fulfill", "receive", "price", "merchandise", "purchase"],
+  );
+  assert.ok(live.actions.every((a) => a.status === "verified"));
+  assert.deepEqual(writes, ["shipment", "received", 9000]);
+  assert.equal(live.today.selected, "profit");
+  assert.equal(live.today.feature, "v");
+  assert.equal(placed.totalCents, 10000);
+  assert.equal(placed.lines[0].units, 2);
+  const again = await cycle({ ...options, apply: true, purchase: true });
+  assert.equal(again.actions.length, 0);
+  assert.equal(again.today.budgetCents, 0);
+  assert.equal(again.forecast.decisions[1].inbound, 2);
+  assert.equal(state.purchases[placed.id].status, "shipped");
+  assert.equal(config.discount, 20);
+});
+
+import { stageToday } from "../examples/shopify/handoff.js";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+test("Operator CLI reads a pinned Today workflow and journals the verified Shopify mutation", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "today-cli-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const shop = "fixture.myshopify.com";
+  const root = join(cwd, ".shopify-state", shop);
+  const rules = { ...config, shop, orders: false, fulfillment: false, forecast: objective };
+  await writeFile(join(cwd, "policy.json"), JSON.stringify(rules));
+  const { id } = await stageToday(root, shop, "10% off surplus only then biggest savings first");
+  const cli = fileURLToPath(new URL("../examples/shopify/cli.js", import.meta.url));
+  const runCLI = (...flags) =>
+    promisify(execFile)(
+      process.execPath,
+      [
+        "--import",
+        new URL("./shopify-transport.mjs", import.meta.url).href,
+        cli,
+        "policy.json",
+        "--today=" + id,
+        ...flags,
+      ],
+      { cwd, env: { SHOPIFY_SHOP: shop, SHOPIFY_ADMIN_TOKEN: "test" } },
+    );
+  const dry = JSON.parse((await runCLI()).stdout);
+  assert.equal(dry.actions[0].status, "proposed");
+  assert.equal(dry.today.id, id);
+  await runCLI("--apply");
+  const report = JSON.parse(await readFile(join(root, "report.json"), "utf8"));
+  assert.equal(report.today.id, id);
+  assert.equal(report.actions[0].status, "verified");
+  assert.equal(JSON.parse(await readFile(join(root, "events.jsonl"), "utf8")).to, 9000);
+  await writeFile(join(root, "today", id + ".json"), JSON.stringify({ brief: "today" }));
+  await assert.rejects(runCLI("--apply"), /workflow changed/);
+});
+test("Today surplus sale scales markdown depth and restores against the saved baseline", async () => {
+  const { v, cycle, api, writes } = fixture();
+  api.sales = async () => new Map([["v", Array(56).fill(1)]]);
+  const options = { config: { ...config, today: "surplus sale", forecast: objective }, apply: true };
+  v.inventoryQuantity = 24;
+  const first = await cycle(options);
+  assert.equal(first.actions[0].discount, 10);
+  await cycle(options);
+  v.inventoryQuantity = 50;
+  await cycle(options);
+  v.inventoryQuantity = 9;
+  await cycle(options);
+  assert.deepEqual(writes, [9000, 8000, 10000]);
+});

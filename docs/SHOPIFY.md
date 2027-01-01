@@ -30,6 +30,44 @@ npm run playground
 
 Open [Store on loopback](http://127.0.0.1:4321/store) and choose **Sync Shopify**. This loads live data, resets the bag and clears scenario settings. The sliders simulate changes. The operator uses its own policy file. The browser never receives Admin credentials. The preview server and offline HTML files omit sync. Keep the local playground private.
 
+## Run Today with the operator
+
+Use a forecast policy with `read_orders` and a matching shop. Today supplies objectives and numeric settings for the entire operator cycle. All enabled policy capabilities still run, including ones you did not mention in the workflow. The operator rereads Shopify and the warehouse queues every cycle. It never takes quantities, prices, variant IDs or order instructions from the browser.
+
+### Run without a browser
+
+Copy [today-policy.json](../examples/shopify/today-policy.json) to `shopify.local.json` and set the shop. The example compares three buying plans and monitors orders with writes disabled. Edit the `today` string to change the objective. To use adaptive pricing on tagged products, set `pricing` to true and try `Today then surplus sale then find a product to feature`. Configure a manual collection for live ordering of products.
+
+```sh
+npm run shopify -- shopify.local.json
+npm run shopify -- shopify.local.json --apply --watch
+```
+
+### Use a workflow from the Store page
+
+1. Start with [forecast-policy.json](../examples/shopify/forecast-policy.json) as the local policy, without a `today` key. Set the shop and enable only the capabilities you want. Run `SHOPIFY_TODAY=1 npm run playground` with the Shopify environment configured.
+2. Open [Today](http://127.0.0.1:4321/store#today), enable sales and sync Shopify. Run a workflow such as `Maximize profit with $1,500 then check stock then preview storefront`. Choose **Finish**. With staging enabled, the terminal prints the parsed steps and a `--today=` flag. The UI continues to simulate. Undo, demo catalogs, CSV data, offline builds and the cloud preview do not stage workflows.
+3. Copy the ID from that flag into the commands below. Inspect the interpreted steps, enabled policy actions and planned costs in the dry report. The parser recognizes a limited vocabulary and may ignore unrecognized wording. Only settings written in the brief transfer. Manual slider edits, bag contents and filters stay local.
+
+```sh
+ID=replace_with_the_printed_id
+npm run shopify -- shopify.local.json --today="$ID"
+npm run shopify -- shopify.local.json --today="$ID" --apply --watch
+```
+
+The workflow lives under `.shopify-state/<shop>/today/<id>.json` with its original text, shop and interpreted steps. Keep private information out of the brief. The worker checks the ID and loads the workflow at startup. A newly staged workflow has no effect on a running worker. Restart with the new ID to switch. The policy file still reloads each cycle. A failed handoff produces a browser console warning. No HTTP endpoint can start the worker or apply a workflow.
+
+### How Today decides
+
+- Every cycle uses one combined plan. An explicit profit, revenue or availability objective wins. Otherwise **stress test** chooses the highest modeled profit under a 25% demand decline, breaking ties by fewer unsold units then lower spend. **Today** uses the Owner recommendation, maximizing projected gross profit then minimizing spend. Other workflows retain the policy objective.
+- For each variant, compare two weeks of recent demand against a longer weighted history on four successive held-out weeks. Switch to the recent window only after at least three wins, over 20% lower total absolute error and at least 28 units sold in four weeks. Actual outcome scoring still uses original sales. Stockouts can suppress the observed sales rate.
+- A buying budget can lower the policy limit. A target can raise the minimum. Lead, buffer and demand override forecast assumptions. Repeated settings, conflicting objectives and out-of-policy amounts stop the cycle. **Check stock** uses the forecast minimum and incoming stock in the operator.
+- **Surplus sale** without a number scales the discount from zero at target to the policy maximum at four extra weeks of projected sales. With no projected demand any surplus gets the maximum. **10% off surplus only** requests a fixed percentage. The margin floor, product tags and price restoration still apply. A workflow cannot raise the discount ceiling or lower the margin floor.
+- **Find a product to feature** ranks products in the configured collection by daily gross profit on variants with stock above lead-time demand. Storefront preview and sorting steps are informational. They do not publish a theme.
+- Inspect `report.json` under `today` for the selected plan, effective limits, changed forecast windows and featured variant. Staged IDs appear in the verified action log. This decision loop requires no hosted model.
+
+Supplier purchases additionally require `--purchase`, a supplier gateway, buying tags and a monthly cap. See [purchasing](COMMERCE.md). Warehouse confirmation remains necessary for shipments and receipts. Browser Undo cannot reverse live writes.
+
 ## Plan and operate
 
 The example starts with every live action disabled. Turn on the capabilities you need in the local policy, then run a dry cycle. The dry run reads Shopify and writes local reports. Check the planned changes, including all variants of tagged products.
