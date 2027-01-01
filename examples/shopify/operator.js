@@ -1,3 +1,4 @@
+import { todayPolicy, tuneHistory, choosePlan, surplusDiscount } from "./today.js";
 import { randomUUID } from "node:crypto";
 import { review, learn } from "./review.js";
 import { settings, merchandising } from "./director.js";
@@ -81,7 +82,9 @@ export async function run({
   purchase = false,
   now = Date.now(),
 }) {
-  const rules = policy(config, api.domain);
+  const base = policy(config, api.domain);
+  const today = config.today === undefined ? null : todayPolicy(base, config.today);
+  const rules = today ? policy(today.rules, api.domain) : base;
   const shop = await api.shop();
   if (state.shopId && state.shopId !== shop.id) throw Error("State belongs to another shop.");
   if (state.pending)
@@ -221,8 +224,16 @@ export async function run({
         });
     }
   }
+  const adaptation = today ? tuneHistory(rows, history) : null;
   const forecast = history
-    ? review(rows, history, { ...rules.forecast, target: rules.target }, available, inbound)
+    ? review(
+        rows,
+        adaptation?.tuned ?? history,
+        { ...rules.forecast, target: rules.target },
+        available,
+        inbound,
+        today ? (plans, goal) => choosePlan(today.strategy, plans, goal) : undefined,
+      )
     : null;
   const restock =
     forecast?.decisions ??
@@ -235,6 +246,20 @@ export async function run({
     );
   if (forecast) {
     report.forecast = forecast;
+    if (today)
+      report.today = {
+        steps: today.steps.map(({ id, patch }) => ({ id, patch })),
+        strategy: today.strategy,
+        selected: forecast.goal,
+        budgetCents: available,
+        forecast: { ...rules.forecast, goal: forecast.goal },
+        target: rules.target,
+        discount: rules.discount,
+        margin: rules.margin,
+        adaptiveSale: today.adaptiveSale,
+        adaptations: adaptation.changes,
+        feature: forecast.decisions.find((r) => r.index === forecast.tools.growth.feature)?.id ?? null,
+      };
     const memory = structuredClone(state.outcomes ?? {});
     forecast.tools.executive.previous = learn(memory, now, history, forecast.decisions);
     if (apply && memory.start !== state.outcomes?.start) {
@@ -255,7 +280,9 @@ export async function run({
       continue;
     }
     const baseline = prior?.baseline ?? r.price;
-    const [sale] = plan([{ ...r, price: baseline }], rules);
+    const demand = restock[r.index];
+    const discount = today?.adaptiveSale ? surplusDiscount(demand, rules.discount) : rules.discount;
+    const [sale] = plan([{ ...r, price: baseline }], { ...rules, discount });
     const next =
       r.cost !== null && r.stock !== null && r.stock > (restock[r.index].target ?? rules.target)
         ? sale.next
@@ -268,6 +295,7 @@ export async function run({
       from: r.price,
       to: next,
       baseline,
+      ...(today ? { discount, target: demand.target, stock: r.stock, monthlyDemand: demand.month } : {}),
     };
     if (apply && written < rules.maxWrites && !same(v, await api.variant(r.id))) {
       report.exceptions.push({ id: r.id, reason: "Variant changed during run" });
@@ -290,7 +318,14 @@ export async function run({
   if (rules.collection) {
     const id = rules.collection;
     const original = await api.collection(id);
-    const { ranked, moves } = merchandising(original, restock);
+    const promote = today?.steps.some((s) => s.id === "growth");
+    const rankedRows = promote
+      ? restock.map((r) => ({
+          ...r,
+          score: r.stock > r.lead && r.cost !== null ? Math.max(0, r.price - r.cost) * r.daily : 0,
+        }))
+      : restock;
+    const { ranked, moves } = merchandising(original, rankedRows);
     if (moves.length)
       await execute(
         { type: "merchandise", id, original, ranked },

@@ -1,3 +1,4 @@
+import { recommend } from "../../shopify/review.js";
 import { esc, icon } from "../canvas/render.js";
 
 import { routes } from "./workflow.js";
@@ -88,7 +89,7 @@ export function todayView({ report, series, rows, role, money, image, target, bu
     growth: [growth, chart, alert, purchase],
   };
   const plans = report?.tools.executive.plans;
-  const best = plans?.slice().sort((a, b) => b.profit - a.profit || a.spend - b.spend)[0];
+  const best = plans && recommend(plans);
   const goal = {
     availability: "Protect availability",
     profit: "Maximize profit",
