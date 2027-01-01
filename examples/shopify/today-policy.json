@@ -1,0 +1,19 @@
+{
+  "shop": "your-store.myshopify.com",
+  "pricing": false,
+  "discount": 10,
+  "margin": 35,
+  "target": 2,
+  "budgetCents": 200000,
+  "orders": true,
+  "fulfillment": false,
+  "receiving": false,
+  "maxWrites": 10,
+  "forecast": {
+    "goal": "profit",
+    "leadDays": 14,
+    "bufferDays": 3,
+    "seasonPercent": 100
+  },
+  "today": "Today then check stock then find a product to feature"
+}

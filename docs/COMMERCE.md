@@ -4,6 +4,8 @@
 
 Open [Today](http://127.0.0.1:4321/store#today) or press Ctrl/⌘ + K in Store outside a workflow. The four perspectives use the same scenario. Owner compares projected gross profit across three allocations, breaking ties by lower spend. Buyer prioritizes stock risks. Finance surfaces the cost and downside of the selected plan. Growth ranks products with spare stock by daily gross profit. Select a row to search for that variant.
 
+For live operation, [stage a finished workflow or configure a headless Today policy](SHOPIFY.md#run-today-with-the-operator).
+
 The local planner recognizes specific goals and numbers. Use one goal per step and join up to five steps with **then**. Try these examples.
 
 - `Protect availability with a 21-day lead time and $2,000 then stress test`
