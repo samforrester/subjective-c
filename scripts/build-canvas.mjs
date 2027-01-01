@@ -20,6 +20,10 @@ await mkdir(dist, { recursive: true });
 const store = await canvasHTML(true);
 await writeFile(new URL("Store.html", dist), store);
 await writeFile(
+  new URL("Today.html", dist),
+  store.replace("<head>", '<head><meta name="open-today" content="yes">'),
+);
+await writeFile(
   new URL("Forecast.html", dist),
   store.replace("<head>", '<head><meta name="open-forecast" content="yes">'),
 );

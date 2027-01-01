@@ -1,5 +1,31 @@
 # Forecasting, merchandising and purchasing
 
+## Today
+
+Open [Today](http://127.0.0.1:4321/store#today) or press Ctrl/⌘ + K in Store outside a workflow. The four perspectives use the same scenario. Owner compares projected gross profit across three allocations, breaking ties by lower spend. Buyer prioritizes stock risks. Finance surfaces the cost and downside of the selected plan. Growth ranks products with spare stock by daily gross profit. Select a row to search for that variant.
+
+The local planner recognizes specific goals and numbers. Use one goal per step and join up to five steps with **then**. Try these examples.
+
+- `Protect availability with a 21-day lead time and $2,000 then stress test`
+- `20% off surplus only with a 35% margin then biggest savings first`
+- `Check stock with target 18 and a $900 budget then preview storefront`
+
+Review the interpreted steps before starting. Unrecognized wording can be ignored. Forecast uses demand, while Check stock opens the fixed-target Replenish view. Settings carry forward until changed. Previous restores the state before the current step. Undo restores the starting scenario, filters and bag. Finish keeps the simulation. Loading a new catalog resets the scenario and ends a running workflow. The planner uses no hosted model and makes no Shopify writes.
+
+### Import daily units
+
+1. Use **Import Shopify CSV** with [sample products](../examples/shopify/sample/products.csv) or your own catalog with unique Variant SKU values.
+2. In Today, select **Load daily CSV** and choose [sample daily sales](../examples/shopify/sample/daily.csv) or a matching file with the columns below.
+3. Check the window and variant count. **Use history** replaces the current sales data in this tab. Open Forecast to inspect individual weeks.
+
+```csv
+Date,SKU,Units
+2025-03-01,TOTE,2
+2025-03-02,TOTE,4
+```
+
+Use complete UTC dates and nonnegative whole units. Repeated rows add together. SKUs match exactly after trimming. Unknown or ambiguous SKUs reject the file. The last reported date ends the 56-day window. Earlier rows are ignored and missing days or variants count as zero. Include a zero row on the final day if necessary. Partial exports can understate demand. The import limit is 16 MB and 999,999 units per SKU per day.
+
 ## Try a buying decision
 
 Run `npm run playground` and open [Store](http://127.0.0.1:4321/store). Select **Forecast**, set a $2,000 budget and switch between **Prevent stockouts** and **Gross profit**. The eight bars per variant represent the last eight weeks, oldest first. Hover for exact counts. Increase lead time to see how waiting longer for delivery changes the quantity to buy. **Download reorder CSV** exports the full allocation.

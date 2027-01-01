@@ -132,3 +132,52 @@ export function allocate(rows, budget) {
   }
   return rows.map((r) => ({ ...r, order: r.order === null ? null : amounts.get(r.index) || 0 }));
 }
+
+// Use the last reported date as the end of a portable 56-day window.
+// Resolve to internal IDs only after the complete input validates.
+export function dailySales(text, rows) {
+  const parsed = Papa.parse(text, { delimiter: ",", skipEmptyLines: "greedy" });
+  const [head, ...lines] = parsed.data;
+  const fields = head?.map((s) => s.trim().toLowerCase()) ?? [];
+  if (
+    parsed.errors.length ||
+    !lines.length ||
+    !["date", "sku", "units"].every((k) => fields.filter((f) => f === k).length === 1)
+  )
+    throw Error("Use a daily CSV with Date, SKU, Units and at least one data row.");
+  const map = new Map();
+  for (const r of rows) {
+    const sku = r.sku.trim();
+    if (sku) map.set(sku, map.has(sku) ? null : (r.id ?? r.index));
+  }
+  let end = -Infinity;
+  const day = 86400000;
+  const sales = lines.map((line, i) => {
+    const read = (key) => line[fields.indexOf(key)]?.trim() ?? "";
+    const raw = read("date"),
+      date = Date.parse(raw),
+      id = map.get(read("sku"));
+    if (
+      line.length !== head.length ||
+      !/^\d{4}-\d\d-\d\d$/.test(raw) ||
+      !Number.isFinite(date) ||
+      new Date(date).toISOString().slice(0, 10) !== raw
+    )
+      throw Error("Row " + (i + 2) + ". Use YYYY-MM-DD and match the header.");
+    if (id == null) throw Error("Row " + (i + 2) + ". SKU is unknown or ambiguous.");
+    if (!/^\d{1,6}$/.test(read("units")))
+      throw Error("Row " + (i + 2) + ". Units must be a nonnegative integer up to 999999.");
+    end = Math.max(end, date);
+    return { id, date, units: Number(read("units")) };
+  });
+  const series = new Map();
+  for (const { id, date, units } of sales) {
+    const index = 55 - (end - date) / day;
+    if (index < 0) continue;
+    if (!series.has(id)) series.set(id, Array(56).fill(0));
+    const bucket = series.get(id);
+    bucket[index] += units;
+    if (bucket[index] > 999999) throw Error("Daily total exceeds 999999 units.");
+  }
+  return { series, end: new Date(end).toISOString().slice(0, 10) };
+}

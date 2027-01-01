@@ -1,11 +1,15 @@
+import { composer, todayView, stepsView } from "./today.js";
+import { routes, compileStoreRoute } from "./workflow.js";
+
 import { decisionView } from "./decisions.js";
 import { demoSeries, calculate, trend } from "./forecast.js";
 import "./store.css";
+import "./today.css";
 import DOMPurify from "dompurify";
 import { createViewMemory } from "@subjective-c/core";
 import { esc, photos, icon } from "../canvas/render.js";
 import { stock } from "../canvas/model.js";
-import { catalog, plan, prices, orders, allocate } from "./catalog.js";
+import { dailySales, catalog, plan, prices, orders, allocate } from "./catalog.js";
 
 const $ = (selector) => document.querySelector(selector);
 const money = (cents) =>
@@ -26,12 +30,12 @@ const sample = catalog(
     ),
   ].join("\n"),
 );
-const modes = ["Pricing", "Replenish", "Forecast", "Storefront"];
+const modes = ["Today", "Pricing", "Replenish", "Forecast", "Storefront"];
 let series = demoSeries(sample.rows);
 let data = sample,
   page = 0,
   query = "",
-  mode = modes[0],
+  mode = "Pricing",
   memory;
 const defaults = { discount: 15, margin: 30, target: 12 };
 let scenario = { ...defaults };
@@ -47,6 +51,14 @@ try {
 let lens = "executive";
 const startForecast = location.hash === "#forecast" || !!document.querySelector('meta[name="open-forecast"]');
 if (startForecast) mode = "Forecast";
+const startToday = location.hash === "#today" || !!document.querySelector('meta[name="open-today"]');
+if (startToday) mode = "Today";
+let persona = "owner",
+  historyDate = "",
+  draft = null,
+  route = null,
+  pendingSales = null;
+
 const sum = (rows, fn) => rows.reduce((v, r) => v + fn(r), 0);
 const markup = (el, html) => el.replaceChildren(DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }));
 const image = (r) =>
@@ -65,10 +77,18 @@ markup(
 <div class="heading"><div><small id="source"></small><h1>Merchandising</h1></div><button id="export" class="dark"></button></div>
 ${connected ? '<section class="shop-sync"><div><strong>Shopify Admin</strong><small id="snapshot-status">Load the active catalog to simulate changes locally.</small></div><label><input type="checkbox" id="sales-history"> Include 8 weeks of sales</label><button id="sync">Sync Shopify</button></section>' : ""}
 <div role="status" id="notice"></div>
+${composer}
+<input id="daily-file" type="file" accept=".csv" hidden>
+<dialog id="daily-dialog" aria-labelledby="daily-title">
+<h2 id="daily-title">Import sales history</h2>
+<p>Choose a CSV with Date, SKU and Units columns. Use YYYY-MM-DD and match each SKU to a unique variant in this catalog.</p>
+<button data-daily="pick">Choose daily CSV</button><p id="daily-summary" role="status"></p>
+<div class="line"><button data-daily="cancel">Cancel</button><button class="dark" data-daily="apply" disabled>Use history</button></div>
+</dialog>
 <section id="metrics" aria-label="Scenario totals"></section>
 <div class="layout"><article>
 <nav>${modes.map((m) => `<button data-mode="${m}">${m}</button>`).join("")}</nav>
-<div id="decision-panel"></div><div id="forecast-note"></div>
+<div id="today-content"></div><div id="decision-panel"></div><div id="forecast-note"></div>
 <div id="shopper" hidden><label>Show first <select id="interest"><option value="featured">Featured</option><option value="price">Lowest price</option><option value="savings">Biggest savings</option><option value="related">Similar to my bag</option></select></label></div>
 <div class="filter"><input placeholder="Find a product or SKU" aria-label="Search variants" type="search" id="query"><span id="scope"></span></div>
 <div id="items"></div>
@@ -119,8 +139,134 @@ function row(r) {
   return `<tr><td>${product}</td>${cells}</tr>`;
 }
 let changes;
+const settingsKeys = ["budget", "lead", "buffer", "season", "objective", "interest"];
+function capture() {
+  return {
+    mode,
+    lens,
+    persona,
+    page,
+    query,
+    cart: [...cart],
+    scenario: { ...scenario },
+    surplus: $("#surplus").checked,
+    settings: Object.fromEntries(settingsKeys.map((k) => [k, $("#" + k).value])),
+  };
+}
+function restore(snapshot) {
+  ({ mode, lens, persona, page, query } = snapshot);
+  scenario = { ...snapshot.scenario };
+  cart.clear();
+  for (const [i, n] of snapshot.cart) cart.set(i, n);
+  $("#surplus").checked = snapshot.surplus;
+  $("#query").value = query;
+  for (const [key, value] of Object.entries(snapshot.settings)) $("#" + key).value = value;
+}
+function applyStep(i) {
+  const patch = route.steps[i].patch;
+  route.before[i] = capture();
+  route.at = i;
+  mode = patch.mode;
+  page = 0;
+  query = $("#query").value = "";
+  for (const key of settingsKeys) if (key in patch) $("#" + key).value = patch[key];
+  for (const key of Object.keys(scenario)) if (key in patch) scenario[key] = patch[key];
+  if ("surplus" in patch) $("#surplus").checked = patch.surplus;
+  if (patch.lens) lens = patch.lens;
+}
+function clearDraft() {
+  draft = null;
+  $("#draft").replaceChildren();
+}
+function preview() {
+  clearDraft();
+  try {
+    draft = compileStoreRoute($("#route-text").value, !!series);
+    markup($("#draft"), stepsView(draft));
+  } catch (error) {
+    $("#draft").textContent = error.message;
+  }
+}
+$("#route-form").onsubmit = (e) => {
+  e.preventDefault();
+  preview();
+};
+$("#route-text").oninput = clearDraft;
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$("#daily-dialog").open) {
+    e.preventDefault();
+    if (route) return;
+    mode = "Today";
+    render();
+    $("#route-text").focus();
+  }
+});
+function navigate(action) {
+  if (action === "dismiss") return clearDraft();
+  if (action === "start" && draft) {
+    route = { steps: draft, before: [] };
+    clearDraft();
+    applyStep(0);
+  } else if (route) {
+    if (action === "undo") {
+      restore(route.before[0]);
+      route = null;
+    } else if (action === "back" && route.at > 0) {
+      restore(route.before[route.at]);
+      route.at--;
+    } else if (action === "next" && route.at + 1 < route.steps.length) applyStep(route.at + 1);
+    else if (action === "next") route = null;
+  }
+  render();
+  const target = $("#itinerary [data-route=next]") ?? $("nav [aria-pressed=true]");
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest" });
+}
+$("#daily-file").onchange = async (e) => {
+  const file = e.target.files[0],
+    source = data;
+  if (!file) return;
+  pendingSales = null;
+  $('[data-daily="apply"]').disabled = true;
+  try {
+    if (file.size > 16000000) throw Error("Use a file under 16 MB.");
+    const result = dailySales(await file.text(), source.rows);
+    if (data !== source || !$("#daily-dialog").open || file !== e.target.files[0]) return;
+    pendingSales = result;
+    const start = new Date(Date.parse(result.end) - 55 * 86400000).toISOString().slice(0, 10);
+    $("#daily-summary").textContent =
+      start +
+      " to " +
+      result.end +
+      " · " +
+      result.series.size +
+      " of " +
+      data.rows.length +
+      " variants reported. Missing days and SKUs count as zero. Older rows are ignored. This replaces the current sales history.";
+    $('[data-daily="apply"]').disabled = false;
+  } catch (error) {
+    if (file !== e.target.files[0]) return;
+    $("#daily-summary").textContent = error.message;
+  } finally {
+    if (file === e.target.files[0]) e.target.value = "";
+  }
+};
+
 function render() {
+  const today = mode === "Today";
   const forecasting = mode === "Forecast";
+  $("main").classList.toggle("today", today);
+  $("#studio").hidden = !today || !!route;
+  $("#itinerary").hidden = !route;
+  if (route) markup($("#itinerary"), stepsView(route.steps, route.at));
+  else $("#itinerary").replaceChildren();
+  $("h1").textContent = today ? "Today" : "Merchandising";
+  $("#export").hidden = today;
+  const source = historyDate
+    ? "Daily sales through " + historyDate
+    : data === sample
+      ? "Demo sales"
+      : "Shopify sales";
   $("#forecast-options").hidden = !forecasting;
   $("#price-options").hidden = forecasting;
   $("#shopper").hidden = mode !== "Storefront";
@@ -129,9 +275,9 @@ function render() {
   const available = !!series;
   $("#forecast-note").textContent = forecasting
     ? available
-      ? (data === sample ? "Demo sales" : "Shopify sales") +
+      ? source +
         " · Eight weeks, oldest first. Targets include lead time and buffer, with target stock as the minimum."
-      : "Sales history required. Sync Shopify with sales enabled or reload the demo."
+      : "Sales history required. Load daily CSV in Today or sync Shopify with sales enabled."
     : "";
   changes = plan(data.rows, scenario);
   if ($("#surplus").checked)
@@ -143,7 +289,7 @@ function render() {
   let requested = sum(changes, (r) => r.order || 0);
   if (constrained) changes = allocate(changes, cap.validity.valid ? Math.round(cap.valueAsNumber * 100) : 0);
   const report =
-    forecasting && series
+    (forecasting || today) && series
       ? calculate(
           data.rows,
           series,
@@ -155,7 +301,22 @@ function render() {
             : Number.MAX_SAFE_INTEGER,
         )
       : null;
-  markup($("#decision-panel"), report ? decisionView(report, lens, money) : "");
+  if (today)
+    markup(
+      $("#today-content"),
+      todayView({
+        report,
+        series,
+        rows: changes,
+        role: persona,
+        money,
+        image,
+        target: scenario.target,
+        budget: constrained ? Math.round(cap.valueAsNumber * 100) || 0 : null,
+      }),
+    );
+  else $("#today-content").replaceChildren();
+  markup($("#decision-panel"), forecasting && report ? decisionView(report, lens, money) : "");
   if (forecasting) {
     changes = report?.decisions ?? [];
     requested = sum(changes, (r) => r.shortage);
@@ -184,7 +345,7 @@ function render() {
     filtered.sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || score(b) - score(a));
   }
   const slice = filtered.slice(page * 24, page * 24 + 24);
-  for (const btn of document.querySelectorAll("[data-mode]"))
+  for (const btn of document.querySelectorAll("nav [data-mode]"))
     btn.setAttribute("aria-pressed", String(mode === btn.dataset.mode));
   for (const key of Object.keys(scenario)) {
     const el = $("#set-" + key);
@@ -195,6 +356,7 @@ function render() {
     data === sample
       ? "Studio Supply  /  Demo catalog"
       : (data.domain || "Shopify CSV") + "  /  " + data.rows.length + " variants";
+  if (today) $("#source").textContent += " · " + (series ? source : "No sales history");
   const units = sum(changes, (r) => r.order || 0);
   const inventory = sum(changes, (r) => Math.max(0, r.stock) * (r.next ?? r.price));
   const loss = sum(changes, (r) => Math.max(0, r.stock) * (r.price - (r.next ?? r.price)));
@@ -231,7 +393,7 @@ function render() {
         : `<table><thead><tr><th>Variant</th>${(forecasting ? ["Sales", "Cover", "Target", "Buy"] : restock ? ["Stock", "Order", "Cost"] : ["List", "Sale", "Margin"]).map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${slice.map(row).join("")}</tbody></table>`,
   );
   $("#export").textContent = restock ? "Download reorder CSV" : "Download product CSV";
-  $("#export").hidden = !!data.domain && !restock;
+  $("#export").hidden = today || (!!data.domain && !restock);
   $("#export").disabled = restock && !units;
   const limited = changes.filter((r) => r.reason).length;
   markup(
@@ -257,7 +419,67 @@ function render() {
 $("#root").addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
-  const { mode: choice, add, minus, plan: objective, lens: role, focusItem } = button.dataset;
+  const {
+    mode: choice,
+    add,
+    minus,
+    plan: objective,
+    lens: role,
+    focusItem,
+    example,
+    route: action,
+    persona: perspective,
+    openItem,
+    destination,
+    daily,
+  } = button.dataset;
+  if (action) return navigate(action);
+  if (example !== undefined) {
+    $("#route-text").value = routes[example];
+    return preview();
+  }
+  if (perspective) {
+    persona = perspective;
+    render();
+    $('[data-persona="' + persona + '"]').focus({ preventScroll: true });
+    return;
+  }
+  if (button.hasAttribute("data-suggestion")) {
+    $("#route-text").value = button.dataset.suggestion;
+    preview();
+    $("#route-text").focus();
+    return;
+  }
+  if (button.hasAttribute("data-history")) {
+    $("#daily-file").value = "";
+    $("#daily-summary").textContent = "";
+    pendingSales = null;
+    $('[data-daily="apply"]').disabled = true;
+    $("#daily-dialog").showModal();
+    return;
+  }
+  if (daily) {
+    if (daily === "pick") return $("#daily-file").click();
+    if (daily === "apply" && pendingSales) {
+      series = pendingSales.series;
+      historyDate = pendingSales.end;
+      clearDraft();
+      page = 0;
+      render();
+    }
+    $("#daily-dialog").close();
+    return;
+  }
+  if (openItem !== undefined) {
+    const r = data.rows.find((r) => r.index === Number(openItem));
+    mode = destination;
+    $("#query").value = r.sku || r.name;
+    query = $("#query").value.toLowerCase();
+    page = 0;
+    render();
+    $("#query").focus();
+    return;
+  }
   if (objective || role) {
     if (role) lens = role;
     if (objective) {
@@ -278,6 +500,7 @@ $("#root").addEventListener("click", (e) => {
     return;
   }
   if (choice) {
+    if (mode === "Today") query = $("#query").value = "";
     mode = choice;
     page = 0;
     try {
@@ -351,6 +574,11 @@ for (const key of ["lead", "buffer", "season", "objective", "interest"])
     render();
   };
 function loadCatalog(next) {
+  historyDate = "";
+  route = null;
+  clearDraft();
+  pendingSales = null;
+  $("#daily-dialog").close();
   series = next.series ? new Map(next.series) : null;
   data = next;
   scenario = { discount: 0, margin: 0, target: 0 };
@@ -425,7 +653,7 @@ $("#upload").onchange = async (e) => {
     $("#load").disabled = false;
   }
 };
-if (startForecast) {
+if (startForecast || startToday) {
   $("#budget").value = "2000";
   $("#objective").value = "profit";
 }

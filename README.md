@@ -10,13 +10,15 @@ It is not random UI generation. It is **bounded variation with stable semantics*
 
 ## Store
 
+Open [Today](http://127.0.0.1:4321/store#today) in the playground or open `dist/canvas/Today.html` after `npm run build:canvas`. Switch between Owner, Buyer, Finance and Growth. Try **Maximize profit with $1,500 then check stock then preview storefront**. [Load your own daily sales](docs/COMMERCE.md#today) to run the same simulation offline.
+
 [Compare three buying plans](http://127.0.0.1:4321/store#forecast) after starting the playground. Try a $2,000 scenario, test a 25% decline in demand, and download the selected reorder list. The [decision guide](docs/COMMERCE.md#review-five-perspectives) covers the offline version, outcome tracking and optional five-tool AI brief.
 
 [Forecast demand and personalize a Shopify storefront](docs/COMMERCE.md). Open **Forecast** in Store to model a buying budget with eight weeks of demo sales. Change the objective or lead time and download the resulting order plan. The operator also supports manual collection ranking and an optional supplier gateway.
 
 [Connect Shopify and run the operator](docs/SHOPIFY.md) to sync an active USD catalog, automate tagged pricing and restoration, allocate a buying budget, review orders, and post warehouse-confirmed shipments and receipts. Run a dry cycle with `npm run shopify -- shopify.local.json`. Live writes require the corresponding policy settings and `--apply`.
 
-Run `npm ci` and `npm run playground`, then visit [Store](http://127.0.0.1:4321/store). Try a sale on the demo catalog or bring a Shopify product CSV. Set a margin floor, protect low stock, allocate a buying budget and put products in the preview bag. The three views share one scenario. **Remember my views** optionally opens your most frequent view on future visits.
+Run `npm ci` and `npm run playground`, then visit [Store](http://127.0.0.1:4321/store). Try a sale on the demo catalog or bring a Shopify product CSV. Set a margin floor, protect low stock, allocate a buying budget and put products in the preview bag. All five views share one scenario. **Remember my views** optionally opens your most frequent view on future visits.
 
 - **Pricing** exports the original product columns and rows with adjusted variant prices. Use a trusted source file. Original cells, including spreadsheet formulas, carry through. Check compare-at pricing and any market-specific price fields separately. Search filters the display only.
 - **Replenish** exports a proposed order. Set a target above zero. A budget limits spending to known costs, allocating one unit per eligible variant each round, lowest stock first. Blank stock is excluded. The quantity column represents one inventory pool.

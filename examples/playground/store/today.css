@@ -1,0 +1,297 @@
+main.today {
+  max-width: 1100px;
+  margin-top: 26px;
+}
+.today :is(#metrics, .layout aside, .layout .filter, .layout .pager, .layout #items) {
+  display: none;
+}
+.today .layout {
+  display: block;
+}
+.today article {
+  background: transparent;
+  box-shadow: none;
+}
+.today nav {
+  padding: 16px 0;
+  border-color: #dddfda;
+}
+.today nav button {
+  background: transparent;
+}
+.today nav button:hover {
+  background: #e6e7e3;
+}
+.today nav button[aria-pressed="true"] {
+  background: #242823;
+  color: white;
+}
+#studio,
+#itinerary {
+  margin-top: 18px;
+  background: white;
+  padding: 17px 20px;
+  border-radius: 15px;
+  box-shadow:
+    0 1px 4px #0001,
+    0 0 0 1px #0001;
+}
+#route-form,
+.examples,
+.step-actions,
+.step-list,
+.step-list > div,
+.today-bar,
+.role-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#route-form label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#route-form label span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+#route-text {
+  font-size: 16px;
+  flex: 1;
+  border: 0;
+  min-width: 0;
+  padding: 8px 4px;
+}
+#route-text:focus-visible {
+  outline: 0;
+}
+#studio:focus-within {
+  box-shadow: 0 0 0 2px #476b45;
+}
+.examples {
+  margin: 12px 0 0 28px;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.examples button {
+  background: #f5f6f4;
+  color: #424b42;
+  font-size: 12px;
+  font-weight: 450;
+  border-color: #eaebe8;
+  border-radius: 20px;
+  padding: 5px 10px;
+}
+.examples button:hover {
+  background: #e5f5d2;
+}
+#draft:not(:empty) {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #eee;
+}
+.step-list {
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.step-list > div {
+  background: #f5f6f4;
+  border-radius: 9px;
+  padding: 10px;
+  flex: 1;
+  min-width: 150px;
+  font-size: 13px;
+}
+.step-list > div > span {
+  background: white;
+  display: grid;
+  place-items: center;
+  min-width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  font-weight: 600;
+}
+.step-list [aria-current="step"] {
+  background: #e4f5d3;
+}
+.step-actions {
+  margin-top: 12px;
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.step-actions > *:first-child {
+  margin-right: auto;
+}
+.today-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.role-switch {
+  padding: 3px;
+  gap: 2px;
+  background: #e7e8e4;
+  border-radius: 11px;
+}
+.role-switch button {
+  background: transparent;
+  border: 0;
+  padding: 7px 15px;
+  color: #4b514b;
+}
+.role-switch button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #0001;
+  color: #222;
+}
+.brief-grid {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.brief-box,
+.sales-curve {
+  padding: 22px 24px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow:
+    0 1px 4px #0001,
+    0 0 0 1px #0001;
+  min-width: 0;
+}
+.sales-curve {
+  background: #172d24;
+  color: white;
+  overflow: hidden;
+}
+.sales-curve :is(small, p),
+.sales-curve h2 span {
+  color: #c6d6cd;
+}
+.sales-curve svg {
+  display: block;
+  margin-top: 16px;
+  width: 100%;
+  height: auto;
+}
+.brief-grid h2 {
+  font-size: 34px;
+  font-weight: 530;
+  letter-spacing: -1px;
+  margin: 8px 0 2px;
+}
+.brief-grid h2 span {
+  font-size: 13px;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: #60625e;
+}
+.brief-grid .sales-curve h2 span {
+  color: #cbfb73;
+}
+.brief-grid h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.4px;
+  font-weight: 600;
+}
+.brief-grid p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.brief-box .pick {
+  border: 0;
+  border-top: 1px solid #eee;
+  display: grid;
+  width: 100%;
+  grid-template-columns: 44px minmax(0, 1fr) auto 16px;
+  text-align: left;
+  border-radius: 0;
+  gap: 12px;
+  padding: 10px 0;
+}
+.brief-box .pick:first-of-type {
+  margin-top: 14px;
+}
+.pick > span:last-of-type {
+  text-align: right;
+}
+.pick strong,
+.pick small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#daily-dialog {
+  border: 0;
+  border-radius: 14px;
+  width: min(430px, 92%);
+  padding: 22px;
+}
+#daily-dialog::backdrop {
+  background: #13281b55;
+}
+#daily-dialog p {
+  font-size: 14px;
+}
+#daily-dialog h2 {
+  margin: 0;
+}
+@media (max-width: 780px) {
+  .brief-grid {
+    grid-template-columns: 1fr;
+  }
+  #studio,
+  #itinerary,
+  .brief-box,
+  .sales-curve {
+    padding: 14px;
+  }
+  #route-form {
+    flex-wrap: wrap;
+  }
+  #route-form button {
+    width: 100%;
+  }
+  .examples {
+    margin-left: 0;
+  }
+  .role-switch button {
+    padding: 7px 9px;
+  }
+  .today-bar {
+    gap: 12px;
+  }
+  .step-list > div {
+    min-width: 100%;
+  }
+  .brief-box .pick {
+    gap: 6px;
+  }
+}
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  background: #e5efdc;
+  border-radius: 16px;
+  margin: 0 0 14px;
+  color: #203c29;
+}
+.suggestion small {
+  display: block;
+  margin-top: 5px;
+}
+.today:has(#itinerary:not([hidden])) .suggestion,
+.today:has(#itinerary:not([hidden])) [data-history] {
+  display: none;
+}

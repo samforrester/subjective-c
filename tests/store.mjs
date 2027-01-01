@@ -1,3 +1,4 @@
+import { testToday } from "./today.mjs";
 import { testShelf } from "./shelf.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -132,6 +133,7 @@ try {
   await page.click('[data-lens="growth"]');
   await page.click("[data-focus-item]");
   assert.ok(await page.inputValue("#query"));
+  await testToday(browser);
   await testShelf(browser);
   assert.deepEqual(errors, []);
   console.log("✓ Store memory, variant round trip, pricing, budget, cart and offline phone layout");
