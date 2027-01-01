@@ -472,3 +472,42 @@ test("Large cent capacities declare an approximation and keep spending bounded",
   assert.equal(allocateOrders(rows, "profit", 2300000), "approximate");
   assert.ok(rows.reduce((n, r) => n + r.order * r.cost, 0) <= 2300000);
 });
+
+import { review, learn } from "../examples/shopify/review.js";
+test("Reviews compare three policies, stress the original purchases and keep identifying data out of tools", () => {
+  const rows = [
+    {
+      id: "merchant-product",
+      index: 0,
+      name: "Secret item",
+      sku: "PRIVATE",
+      stock: 0,
+      cost: 200,
+      price: 500,
+    },
+  ];
+  const history = new Map([[rows[0].id, Array(56).fill(1)]]);
+  const r = review(rows, history, { ...objective, goal: "profit", leadDays: 28, bufferDays: 0 }, 10000);
+  assert.equal(r.tools.executive.plans.length, 3);
+  assert.equal(r.tools.finance.downside.unsold, 7);
+  assert.equal(r.tools.finance.downside.profit, 6300);
+  assert.equal(r.tools.merchandising.first, 0);
+  assert.doesNotMatch(JSON.stringify(r.tools), /merchant-product|Secret|PRIVATE/);
+});
+test("Projection memory scores the correct 28-day cohort once, even after downtime", () => {
+  const memory = {};
+  const day = 86400000;
+  const rows = [{ id: "a", month: 42 }];
+  assert.equal(learn(memory, clock, new Map(), rows), null);
+  const original = memory.start;
+  assert.equal(learn(memory, clock + 20 * day, new Map(), rows), null);
+  const sales = new Map([
+    ["a", Array.from({ length: 56 }, (_, i) => (i >= 25 && i < 53 ? 1 : 5))],
+    ["b", Array(56).fill(100)],
+  ]);
+  assert.deepEqual(learn(memory, clock + 31 * day, sales, rows), {
+    predicted: 42,
+    observed: 28,
+    start: original,
+  });
+});

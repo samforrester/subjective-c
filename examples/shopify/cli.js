@@ -48,11 +48,18 @@ if (args[0] === "dispatch") {
   );
 } else {
   const [filename, ...flags] = args;
-  if (!filename || flags.some((f) => !["--apply", "--watch", "--purchase"].includes(f)))
-    throw Error("Usage: npm run shopify -- policy.json [--apply] [--watch] [--purchase]");
+  if (!filename || flags.some((f) => !["--apply", "--watch", "--purchase", "--brief"].includes(f)))
+    throw Error(
+      "Usage: npm run shopify -- policy.json [--apply] [--watch] [--purchase] or policy.json --brief",
+    );
+  const advise = flags.includes("--brief");
+  if (advise && (flags.length !== 1 || !process.env.SUBJECTIVE_MODEL || !process.env.AI_GATEWAY_API_KEY))
+    throw Error("Run --brief alone with SUBJECTIVE_MODEL and AI_GATEWAY_API_KEY configured.");
+  const advisor = advise ? await import("../ai-sdk/brief.js") : null;
   await mkdir(root, { recursive: true, mode: 0o700 });
   async function cycle() {
     const config = await read(filename);
+    if (advise && !config.forecast) throw Error("A brief requires a forecast policy.");
     const lock = await open(path("operator.lock"), "wx", 0o600);
     try {
       const state = await read(path("state.json"), {});
@@ -78,6 +85,11 @@ if (args[0] === "dispatch") {
         receipts,
         save,
       });
+      if (advise)
+        report.brief = await advisor.brief({
+          model: process.env.SUBJECTIVE_MODEL,
+          review: report.forecast.tools,
+        });
       await write("report.json", report);
       await write("reorder.csv", orders(report.reorder));
       console.log(
