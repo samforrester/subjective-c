@@ -26,7 +26,7 @@ export async function testShelf(browser) {
     id: "first",
     settings: { limit: 12, collection: { title: "Shop", url: "/shop", products } },
   };
-  const html = await engine.parseAndRender(body, { section, cart });
+  let html = await engine.parseAndRender(body, { section, cart });
   const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
   page.setDefaultTimeout(4000);
   await page.route("https://theme.example/**", (route) =>
@@ -55,5 +55,29 @@ export async function testShelf(browser) {
   await page.selectOption("select", "featured");
   assert.equal((await titles())[0], "Jacket");
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  section.settings.experiment = "saving";
+  html = await engine.parseAndRender(body, { section, cart });
+  await page.addInitScript(() => {
+    window.measured = [];
+    window.Shopify = {
+      customerPrivacy: { analyticsProcessingAllowed: () => location.search === "?allow" },
+      analytics: { publish: (name, data) => window.measured.push([name, data]) },
+    };
+    document.addEventListener("click", (e) => e.preventDefault());
+  });
+  await page.reload();
+  await page.waitForSelector("select");
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+  await page.goto("https://theme.example/?allow");
+  await page.waitForSelector("select");
+  const assigned = await page.inputValue("select");
+  await page.reload();
+  await page.waitForSelector("select");
+  assert.equal(await page.inputValue("select"), assigned);
+  await page.locator("li a").first().click({ clickCount: 2 });
+  assert.deepEqual(await page.evaluate(() => window.measured.map(([name, d]) => [name, d.event])), [
+    ["subjective_shelf", "view"],
+    ["subjective_shelf", "click"],
+  ]);
   await page.close();
 }
