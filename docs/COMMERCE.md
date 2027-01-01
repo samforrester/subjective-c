@@ -13,8 +13,26 @@ Follow [Shopify setup](SHOPIFY.md), including `read_orders` access, and use [for
 - Daily sales use the current quantities on paid and partially refunded orders processed over 56 complete UTC days. Test and cancelled orders are excluded. Deleted variants are skipped. The reader stops on more than 10,000 orders or an eligible order with over 100 lines. Large reads can take several minutes.
 - Each weekday uses eight observations. The most recent four carry double weight. The forecast blends 75% weekday rate and 25% overall daily rate. Set `seasonPercent` from 10 to 300 to model seasonal shifts. A value of 100 leaves the forecast unchanged. No annual seasonality is inferred.
 - The target is the greater of the policy minimum and projected sales over `leadDays` plus `bufferDays`. Subtract tracked stock and outstanding units from recorded purchase orders. The operator also uses this target to protect stock from markdowns. New or sold-out products can have artificially low observed demand, so set the minimum deliberately.
-- The operator funds higher scores first. `availability` prioritizes least cover. `revenue` uses daily sales times price. `profit` uses daily sales times unit gross profit and skips nonpositive margins. These are ranking heuristics. The 28-day revenue and gross profit estimates use on-hand stock at current prices, exclude future arrivals, and omit shipping, tax, marketing and overhead. Units with unknown cost are excluded from profit.
+- Availability buys the lowest cover first. Profit and revenue optimize whole units within the available cents. The target, known unit cost, tracked stock, buying eligibility and estimated sales in the four weeks after delivery constrain each order. A financial plan can leave budget unused. These plans assume the supplier delivers on time, inbound units arrive at the end of lead time and existing demand continues. Stockouts during lead time do not carry forward.
+- The optimizer groups quantities into binary batches and scales the cash limit by the common divisor of eligible costs. The exact solver finds the best projected return with the lowest spend on ties. Above 500,000 scaled budget steps or eight million batch and budget combinations it compares a return-per-dollar allocation with a single-product allocation. The interface and report label this fallback as approximate. For example, a $100 budget can fund one unit with a $60 margin or ten units with $20 margins. Given demand for both, the profit plan buys ten.
+- Top-line revenue and gross profit use on-hand inventory for the next 28 days. The comparison cards show incremental revenue and gross profit on the proposed order for the four weeks after delivery. Revenue omits shipping, taxes and overhead. Gross profit excludes units without known costs. The finance view holds purchases fixed while reducing projected lead-time and post-delivery demand by 25%.
 - Add a top-level `"collection": "gid://shopify/Collection/123"` to manage one manually sorted Shopify collection with up to 250 products. Grant `write_products`. The highest in-stock variant score represents each product. Out-of-stock products trail available ones. Equal scores preserve the current order. Review `original` and `ranked` in a dry run. With `--apply`, the operator [submits sequential moves](https://shopify.dev/docs/api/admin-graphql/2026-04/mutations/collectionReorderProducts), polls the job and verifies the resulting order. Removing the field stops future reorders. Use the recorded original order to restore manually.
+
+## Review five perspectives
+
+Open [Forecast](http://127.0.0.1:4321/store#forecast) or run `npm run build:canvas` and open `dist/canvas/Forecast.html`. Select one of the three plans to change the buy list and reorder CSV. Compare cash use, stress-test demand, locate the first stockout, choose a profitable product to feature, or preview the shopper experience. These work offline.
+
+Applied forecast cycles save a 28-day demand prediction and the active variant IDs. A subsequent run 28 to 56 days later compares that projection with paid units for the same cohort over the same dates. An older window is skipped when the history no longer covers it. See `forecast.tools.executive.previous` in the report. Observed sales are constrained by stock availability. This comparison does not retrain a model.
+
+### Optional AI brief
+
+The local calculations always run without a model. For a single model-assisted dry run, use Node 22+, install the separate AI SDK dependencies with `npm ci --prefix examples/ai-sdk`, set `SUBJECTIVE_MODEL` and `AI_GATEWAY_API_KEY` in the server environment, and run the following command with your connected forecast policy.
+
+```sh
+npm run shopify -- shopify.local.json --brief
+```
+
+One model consults five read-only tools for the executive, finance, merchandising, growth and storefront perspectives. It receives scenario totals, counts, row positions, the budget and any previous aggregate prediction result. This sends commercial metrics to the configured AI provider. Product details, shop identity, customer records and credentials are excluded from tool results. The structured `brief` field in the report contains a recommended goal or hold, rationale, risk and proposed experiment. This flag cannot be combined with live writes, purchasing or watch mode. Run the model tests with `npm test --prefix examples/ai-sdk`.
 
 ## Connect a supplier
 
@@ -61,3 +79,9 @@ If the gateway response is ambiguous, the operator leaves the write pending. Sto
 Copy [subjective-shelf.liquid](../examples/shopify/theme/sections/subjective-shelf.liquid) into the `sections` folder of a duplicate Shopify Online Store 2.0 theme. Add **Subjective shelf** in the theme editor, select a collection and preview it before publishing. This section links to the theme's product pages. Shopify handles variant selection and checkout.
 
 Shoppers can bring lower-priced items, larger savings or products similar to their cart to the front of the displayed set. Similarity uses product type and deprioritizes items already in the cart. The section reads the cart when Shopify renders the page. The optional memory stores only the selected sort mode per section in the browser. Without JavaScript the collection remains browsable.
+
+### Optional shelf experiment
+
+Set **Test the default order** to compare Featured with lowest price or biggest savings. The setting defaults to Off. Outside the theme editor, eligible shoppers are assigned 50/50 per browser session for that section and test. Saved choices take precedence. The test requires Shopify's customer privacy API to report analytics permission. Without permission the normal shelf stays in place.
+
+Subscribe to the custom Shopify customer event `subjective_shelf` in an analytics pixel. The payload contains section, test, assigned group, current sort and event type. A rendered shelf publishes one view on intersection and at most one product click. Compare clicks divided by views by assigned group for a predefined period. This measures shelf engagement only. No pixel, winning treatment or theme is automatically published.
