@@ -292,7 +292,9 @@ test("Changing objectives reallocates a finite budget and inbound reduces shorta
   const result = (goal) => direct(rows, history, { ...objective, goal }, 450, new Map([["a", 5]]));
   assert.equal(result("profit").decisions[1].order, 3);
   assert.equal(result("availability").decisions[1].order, 3);
-  assert.equal(result("revenue").decisions[0].order, 1);
+  // Three $3 sales now beat one $5 sale.
+  assert.equal(result("revenue").decisions[0].order, 0);
+  assert.equal(result("revenue").totals.addedRevenue, 900);
   assert.equal(result("revenue").decisions[0].shortage, 3);
   assert.equal(result("revenue").totals.grossProfit, 100);
 });
@@ -374,7 +376,11 @@ test("Untagged variants do not consume supplier funds and an ambiguous response 
     { ...item, id: "exclude", sku: "other", inventoryQuantity: 0 },
     structuredClone(v),
   ];
-  api.sales = async () => new Map([["exclude", Array(56).fill(15)]]);
+  api.sales = async () =>
+    new Map([
+      ["exclude", Array(56).fill(15)],
+      ["v", Array(56).fill(1)],
+    ]);
   const options = {
     config: { ...config, forecast: objective, purchasing: { monthlyCents: 5000 } },
     apply: true,
@@ -408,4 +414,61 @@ test("Admin sales, manual collection ordering and asynchronous completion use Sh
   assert.deepEqual(await client.collection("collection"), []);
   await client.arrange("collection", [{ id: "p", newPosition: "0" }]);
   assert.deepEqual(ops, ["Sales", "Display", "Arrange", "Progress"]);
+});
+
+test("A $100 budget buys ten $20 margins instead of one $60 margin", () => {
+  const rows = [
+    { id: "a", price: 16000, cost: 10000, stock: 0 },
+    { id: "b", price: 3000, cost: 1000, stock: 0 },
+  ];
+  const result = direct(
+    rows,
+    new Map(rows.map((r) => [r.id, Array(56).fill(1)])),
+    { ...objective, goal: "profit" },
+    10000,
+  );
+  assert.equal(result.method, "exact");
+  assert.deepEqual(
+    result.decisions.map((r) => r.order),
+    [0, 10],
+  );
+  assert.equal(result.totals.addedProfit, 20000);
+  assert.equal(result.totals.spend, 10000);
+});
+import { allocateOrders } from "../examples/shopify/allocate.js";
+test("Bounded purchases agree with exhaustive enumeration across 250 mixed catalogs", () => {
+  let seed = 173;
+  const rand = (n) => (seed = (seed * 16807) % 2147483647) % n;
+  for (let i = 0; i < 250; i++) {
+    const budget = rand(100);
+    const rows = Array.from({ length: 4 }, () => ({
+      cost: rand(30),
+      price: rand(55),
+      stock: 0,
+      sellable: rand(6),
+      shortage: rand(6),
+    }));
+    const goal = i % 2 ? "profit" : "revenue";
+    const value = (r) => r.price - (goal === "profit" ? r.cost : 0);
+    function optimum(j, remaining) {
+      if (j === rows.length) return 0;
+      const r = rows[j];
+      let best = 0;
+      for (let n = 0; n <= Math.min(r.shortage, r.sellable) && r.cost * n <= remaining; n++)
+        best = Math.max(best, n * value(r) + optimum(j + 1, remaining - r.cost * n));
+      return best;
+    }
+    assert.equal(allocateOrders(rows, goal, budget), "exact");
+    assert.ok(rows.every((r) => r.order <= Math.min(r.sellable, r.shortage)));
+    assert.ok(rows.reduce((n, r) => n + r.order * r.cost, 0) <= budget);
+    assert.equal(
+      rows.reduce((n, r) => n + r.order * value(r), 0),
+      optimum(0, budget),
+    );
+  }
+});
+test("Large cent capacities declare an approximation and keep spending bounded", () => {
+  const rows = [900001, 700000].map((cost) => ({ stock: 0, cost, price: 1800000, shortage: 3, sellable: 3 }));
+  assert.equal(allocateOrders(rows, "profit", 2300000), "approximate");
+  assert.ok(rows.reduce((n, r) => n + r.order * r.cost, 0) <= 2300000);
 });

@@ -1,3 +1,4 @@
+import { allocateOrders } from "./allocate.js";
 // Daily buckets oldest first. Only complete UTC days enter the forecast.
 const day = 86400000;
 export function windowEnd(now) {
@@ -68,30 +69,22 @@ export function direct(rows, history, options, budget, incoming = new Map()) {
     const inbound = incoming.get(r.id) || 0;
     const shortage = r.stock === null ? 0 : Math.max(0, target - r.stock - inbound);
     const cover = f.daily > 0 && r.stock !== null ? Math.max(0, r.stock) / f.daily : null;
+    // Inbound and new orders arrive at the end of lead time. Cap expected
+    // sales of new units at the following four weeks of unmet demand.
+    const sellable = r.stock === null ? 0 : Math.max(0, f.month - Math.max(0, r.stock - f.lead) - inbound);
     const unitProfit = r.cost === null ? null : r.price - r.cost;
     const score =
       options.goal === "availability"
         ? 1 / (1 + (cover ?? 1e6))
         : f.daily * (options.goal === "revenue" ? r.price : Math.max(0, unitProfit ?? 0));
-    return { ...r, ...f, target, inbound, shortage, cover, score, order: 0 };
+    return { ...r, ...f, target, inbound, shortage, sellable, cover, score, order: 0 };
   });
-  const ranked = decisions
-    .slice()
-    .sort((a, b) => b.score - a.score || b.shortage - a.shortage || a.index - b.index);
-  let remaining = budget;
-  for (const r of ranked) {
-    if (
-      r.buyable === false ||
-      r.cost === null ||
-      r.stock === null ||
-      (options.goal === "profit" && r.price <= r.cost)
-    )
-      continue;
-    r.order = r.cost === 0 ? r.shortage : Math.min(r.shortage, Math.floor(remaining / r.cost));
-    remaining -= r.order * r.cost;
-  }
+  const method = allocateOrders(decisions, options.goal, budget);
   const totals = {
-    spend: budget - remaining,
+    spend: 0,
+    addedRevenue: 0,
+    addedProfit: 0,
+    units: 0,
     unfunded: 0,
     revenue: 0,
     grossProfit: 0,
@@ -99,6 +92,11 @@ export function direct(rows, history, options, budget, incoming = new Map()) {
     atRisk: 0,
   };
   for (const r of decisions) {
+    totals.spend += r.cost * r.order;
+    totals.units += r.order;
+    const sold = Math.min(r.order, r.sellable);
+    totals.addedRevenue += sold * r.price;
+    totals.addedProfit += sold * (r.price - r.cost);
     totals.unfunded += r.shortage - r.order;
     if (r.stock === null) continue;
     if (r.stock < r.lead) totals.atRisk++;
@@ -107,7 +105,7 @@ export function direct(rows, history, options, budget, incoming = new Map()) {
     if (r.cost === null) totals.unknownCostUnits += units;
     else totals.grossProfit += units * (r.price - r.cost);
   }
-  return { decisions, totals };
+  return { decisions, totals, method };
 }
 
 // Shopify applies moves sequentially. Preserve the relative order of ties.
