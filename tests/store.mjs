@@ -30,7 +30,14 @@ for (let budget = 0; budget < 100000; budget += 521) {
 }
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= fileURLToPath(new URL("../.cache/ms-playwright", import.meta.url));
 const { chromium } = await import("@playwright/test");
+import { stageToday, readToday } from "../examples/shopify/handoff.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const root = await mkdtemp(join(tmpdir(), "today-"));
+let staged;
 const server = playground({
+  stage: async (brief) => (staged = await stageToday(root, "fixture.myshopify.com", brief)),
   shopify: {
     domain: "fixture.myshopify.com",
     shop: async () => ({}),
@@ -95,6 +102,22 @@ try {
   await view("Replenish");
   await page.locator("#set-target").press("End");
   assert.match(await download(), /Synced jacket/);
+  await view("Today");
+  await page.click('[data-example="0"]');
+  await page.click("[data-route=start]");
+  await page.click("[data-route=undo]");
+  assert.equal(staged, undefined);
+  await page.click('[data-example="0"]');
+  await page.click("[data-route=start]");
+  await page.click("[data-route=next]");
+  await page.click("[data-route=next]");
+  const result = page.waitForResponse((r) => r.url().endsWith("/api/shopify/today"));
+  await page.click("[data-route=next]");
+  assert.equal((await result).status(), 201);
+  const brief = await readToday(root, "fixture.myshopify.com", staged.id);
+  assert.match(brief, /Maximize profit with .1,500/);
+  await assert.rejects(readToday(root, "another.myshopify.com", staged.id));
+  assert.equal((await stageToday(root, "fixture.myshopify.com", brief)).id, staged.id);
   await page.context().setOffline(true);
   await page.goto(new URL("../dist/canvas/Store.html", import.meta.url).href);
   assert.equal(await page.locator("#sync").count(), 0);
@@ -140,4 +163,5 @@ try {
 } finally {
   await browser.close();
   server.close();
+  await rm(root, { recursive: true, force: true });
 }
