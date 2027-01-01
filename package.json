@@ -52,7 +52,7 @@
     "jsdom": "^26.1.0",
     "liquidjs": "^10.31.2",
     "lucide": "^0.544.0",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "typescript": "^7.0.2"
