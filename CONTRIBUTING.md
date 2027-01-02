@@ -5,13 +5,13 @@ Subjective C is an architectural experiment. Contributions should make the syste
 ## Setup
 
 ```bash
-npm install
+npm ci
 npm test
 npm run build:example
 npm run dev
 ```
 
-The repository requires Node.js 20.11 or newer and intentionally has no third-party runtime dependencies in 0.1.
+The repository requires Node.js 20.11 or newer.
 
 ## Repository layout
 
@@ -19,9 +19,18 @@ The repository requires Node.js 20.11 or newer and intentionally has no third-pa
 - `packages/runtime`: browser renderer, styles, interactions, and inspector
 - `packages/cli`: scaffolding, builds, dev server, and inspection tools
 - `packages/create-subjective-c`: `npm create` bootstrap command
-- `examples/orbit`: reference application
+- `packages/react` provides the React adapter
+- `examples/orbit` contains the Same SF reference app
+- `examples/playground` contains the comparison playground, Canvas and Store
+- `examples/shopify` contains the operator and sample merchant policies
 - `docs`: architecture, specification, RFCs, and roadmap
 - `schemas`: machine-readable manifest and variant schemas
+
+## README images
+
+After `npm ci`, install Chromium with `npm run browser:install` and make sure `ffmpeg` and `ffprobe` are on your path. Run `node scripts/docs-images.mjs` from the root to rebuild the cover, Playground, Canvas, Today, workflow and finance screenshots and the role walkthrough in `docs/assets/`.
+
+Edit [the cover source](scripts/docs-cover.html) for the wordmark or illustration. The screenshots use the local demo server with no Shopify connection. Check all four roles after layout changes and keep the static image available for readers who prefer reduced motion.
 
 ## Change process
 
