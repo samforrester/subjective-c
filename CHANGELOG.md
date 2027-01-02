@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- [Today](docs/COMMERCE.md#today) brings Owner, Buyer, Finance and Growth views to a shared store scenario. Preview a workflow, step through it and undo the changes.
+- [Store](docs/COMMERCE.md) imports Shopify products and daily sales, compares three buying plans, models a drop in demand and exports reorder proposals.
+- [The Shopify operator](docs/SHOPIFY.md) runs staged Today workflows or a headless policy. It can manage tagged prices, reorder a collection, submit supplier orders and post confirmed receipts and shipments.
+- [Canvas](docs/CANVAS.md) edits one collection across three design systems and exports offline HTML.
+- [The playground](examples/playground/README.md) compares three views of the same records with optional view memory. [Journeys](docs/JOURNEYS.md) connect multiple intents in Same SF.
+
 ## 0.4.0-alpha.1 — 2026-08-19
 
 - Added an intent-adaptation engine that resolves declared searches and in-session behavior into a bounded, explainable visitor model.

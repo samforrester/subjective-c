@@ -2,6 +2,10 @@
 
 Run `npm ci` and `npm run playground` from the repository root. Open the printed address (normally `http://127.0.0.1:4321`). No provider account is needed.
 
+![The same six projects in the guided grid, mobile list and expert table](../../docs/assets/playground.png)
+
+The same server hosts [Canvas](../../docs/CANVAS.md) at `/canvas` and [Today](../../docs/COMMERCE.md#today) at `/store#today`. Use the root page for the walkthrough below.
+
 ## A two-minute walkthrough
 
 1. Choose Projects. Compare the introductory grid, mobile list and expert table. Open a record in any view and save it. Turn on **Saved only** in another view.

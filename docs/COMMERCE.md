@@ -2,6 +2,8 @@
 
 ## Today
 
+![The Owner dashboard shows weekly units, stock risks, the buying plan and shelf candidates](assets/today.png)
+
 Open [Today](http://127.0.0.1:4321/store#today) or press Ctrl/⌘ + K in Store outside a workflow. The four perspectives use the same scenario. Owner compares projected gross profit across three allocations, breaking ties by lower spend. Buyer prioritizes stock risks. Finance surfaces the cost and downside of the selected plan. Growth ranks products with spare stock by daily gross profit. Select a row to search for that variant.
 
 For live operation, [stage a finished workflow or configure a headless Today policy](SHOPIFY.md#run-today-with-the-operator).
@@ -11,6 +13,8 @@ The local planner recognizes specific goals and numbers. Use one goal per step a
 - `Protect availability with a 21-day lead time and $2,000 then stress test`
 - `20% off surplus only with a 35% margin then biggest savings first`
 - `Check stock with target 18 and a $900 budget then preview storefront`
+
+![A $1,500 buying workflow split into profit, stock and storefront steps](assets/workflow.png)
 
 Review the interpreted steps before starting. Unrecognized wording can be ignored. Forecast uses demand, while Check stock opens the fixed-target Replenish view. Settings carry forward until changed. Previous restores the state before the current step. Undo restores the starting scenario, filters and bag. Finish keeps the simulation. Loading a new catalog resets the scenario and ends a running workflow. The planner uses no hosted model and makes no Shopify writes.
 
@@ -28,9 +32,21 @@ Date,SKU,Units
 
 Use complete UTC dates and nonnegative whole units. Repeated rows add together. SKUs match exactly after trimming. Unknown or ambiguous SKUs reject the file. The last reported date ends the 56-day window. Earlier rows are ignored and missing days or variants count as zero. Include a zero row on the final day if necessary. Partial exports can understate demand. The import limit is 16 MB and 999,999 units per SKU per day.
 
+## Work with a product export
+
+- **Pricing** exports the original product columns and rows with adjusted variant prices. Use a trusted source file. Original cells, including spreadsheet formulas, carry through. Check compare-at pricing and any market-specific price fields separately. Search filters the display only.
+- **Replenish** exports a proposed order. Set a target above zero. A budget limits spending to known costs, allocating one unit per eligible variant each round, lowest stock first. Blank stock is excluded. The quantity column represents one inventory pool.
+- **Storefront** previews prices and a local bag. Demo images are bundled. Imported products use initials. No checkout, inventory writes or Shopify credentials are involved.
+
+Use a comma-separated Shopify export with Handle, Title and Variant Price. Include Cost per item and Variant Inventory Qty for margin and stock planning. The simulator assumes USD, supports up to 10,000 priced variants and 16 MB, and runs locally. Reloading clears the catalog and scenario. Run `npm run build:canvas` to use `dist/canvas/Store.html` offline.
+
 ## Try a buying decision
 
 Run `npm run playground` and open [Store](http://127.0.0.1:4321/store). Select **Forecast**, set a $2,000 budget and switch between **Prevent stockouts** and **Gross profit**. The eight bars per variant represent the last eight weeks, oldest first. Hover for exact counts. Increase lead time to see how waiting longer for delivery changes the quantity to buy. **Download reorder CSV** exports the full allocation.
+
+![Comparing stock cover, gross profit and revenue under a $1,500 budget](assets/forecast.png)
+
+The screenshot uses the **Buying plan** example in Today. A $1,500 budget buys 16 units for $1,462 under the gross profit objective. The model projects $1,534 in additional gross profit, falling to $945 under the 25% demand shock.
 
 The demo uses synthetic history. For a connected shop, check **Include 8 weeks of sales** before **Sync Shopify**. A product CSV alone contains no sales history. The interactive forecast ignores inbound inventory and uses the prices at sync time. Scenario changes never send an order.
 
