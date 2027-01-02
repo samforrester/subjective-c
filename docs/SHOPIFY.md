@@ -34,6 +34,17 @@ Open [Store on loopback](http://127.0.0.1:4321/store) and choose **Sync Shopify*
 
 Use a forecast policy with `read_orders` and a matching shop. Today supplies objectives and numeric settings for the entire operator cycle. All enabled policy capabilities still run, including ones you did not mention in the workflow. The operator rereads Shopify and the warehouse queues every cycle. It never takes quantities, prices, variant IDs or order instructions from the browser.
 
+```mermaid
+flowchart LR
+  A["Today · Finish"] --> B["Local workflow ID"]
+  B --> C["Operator + merchant policy"]
+  D["Headless brief"] --> C
+  E["Shopify data"] --> C
+  C --> F["Dry-run report"]
+  C -->|"--apply"| G["Enabled operations"]
+  G --> H["Verification + audit log"]
+```
+
 ### Run without a browser
 
 Copy [today-policy.json](../examples/shopify/today-policy.json) to `shopify.local.json` and set the shop. The example compares three buying plans and monitors orders with writes disabled. Edit the `today` string to change the objective. To use adaptive pricing on tagged products, set `pricing` to true and try `Today then surplus sale then find a product to feature`. Configure a manual collection for live ordering of products.

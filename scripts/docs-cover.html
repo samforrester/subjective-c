@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Subjective C • documentation cover</title>
+<style>
+  @font-face {
+    font-family: Geist;
+    src: url(../node_modules/geist/dist/fonts/geist-sans/Geist-Medium.woff2);
+  }
+  @font-face {
+    font-family: Mono;
+    src: url(../node_modules/geist/dist/fonts/geist-mono/GeistMono-Regular.woff2);
+  }
+  body {
+    background: #0e1210;
+    color: #f7f9f3;
+    margin: 0;
+    font-family: Geist, sans-serif;
+  }
+  main {
+    position: absolute;
+    inset: 0;
+    padding: 0 76px;
+    display: flex;
+    align-items: center;
+  }
+  h1 {
+    font: 128px/1 Geist;
+    letter-spacing: -7px;
+    margin: 0 0 26px -6px;
+  }
+  p {
+    font: 34px/1 Geist;
+    letter-spacing: -1.2px;
+    margin: 0;
+    color: #c3fa78;
+  }
+  canvas {
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
+  footer {
+    position: absolute;
+    left: 76px;
+    bottom: 42px;
+    font: 16px Mono;
+    letter-spacing: 1.8px;
+    color: #a3aca5;
+  }
+</style>
+<canvas width="1440" height="900" style="width: 720px; height: 450px"></canvas>
+<main>
+  <div>
+    <h1>Subjective C</h1>
+    <p>Intent in. Interface out.</p>
+  </div>
+</main>
+<footer>OPEN SOURCE &nbsp; / &nbsp; ADAPTIVE UI</footer>
+<script>
+  const ctx = document.querySelector("canvas").getContext("2d");
+  ctx.scale(2, 2);
+  ctx.translate(390, 225);
+  const { PI, cos, sin } = Math;
+  for (let x = -330; x <= 330; x += 30)
+    for (let y = -210; y <= 210; y += 30) {
+      ctx.fillStyle = "#2a352d";
+      ctx.fillRect(x, y, 1.8, 1.8);
+    }
+  ctx.translate(0, 4);
+  ctx.scale(0.94, 0.88);
+  for (let i = 0; i <= 128; i++) {
+    const t = i / 128,
+      angle = (0.23 + t * 1.54) * PI;
+    const r = 159 + 11 * sin(2 * angle);
+    const width = 74 + 20 * sin(3 * angle + 0.5);
+    ctx.beginPath();
+    ctx.ellipse(
+      1.24 * r * cos(angle),
+      0.96 * r * sin(angle),
+      width,
+      38 + 12 * cos(angle * 2),
+      angle + 1.7 * sin(2 * angle + 0.3),
+      0,
+      2 * PI,
+    );
+    ctx.fillStyle = "rgba(13,23,18,.38)";
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = `hsl(${81 + 66 * t} 92% ${70 - 12 * t}%)`;
+    ctx.stroke();
+  }
+</script>

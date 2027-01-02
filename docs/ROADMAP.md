@@ -1,5 +1,17 @@
 # Roadmap
 
+## Current examples on main
+
+The examples explore three ways an interface can respond to a change in intent.
+
+| Question | Example | What you can test |
+| --- | --- | --- |
+| Can a task change mid-session? | [Same SF](JOURNEYS.md) | Switch from a hike to dinner and find a place from the previous view. |
+| Can a collection change layout without losing edits? | [Canvas](CANVAS.md) | Edit a field, switch between cards and a table, then export the collection. |
+| Can a workflow carry over to operations? | [Today](SHOPIFY.md#run-today-with-the-operator) | Stage a brief, inspect the dry run and compare decisions against fresh Shopify data. |
+
+The milestones below track the framework. The examples above are available from source.
+
 ## 0.1 — Architecture proof
 
 Implemented in this repository:
